@@ -60,11 +60,11 @@ Libs: pandas, requests, pyarrow, python-dotenv.
   1. Checksum prüfen: SHA256 der ZIP gegen die `.CHECKSUM`.
   2. Atomic write: erst in `.part` laden, erst nach bestandener Prüfung final umbenennen.
   3. Idempotent: existiert & gültig → überspringen (Skript jederzeit neustartbar).
-  4. Manifest: data/manifest.csv mitschreiben (Symbol, Monat, Checksum, Zeilen, Datum).
+  4. Manifest: manifest.csv (im Projekt-Root) mitschreiben (Symbol, Monat, Checksum, Zeilen, Datum).
 
 ## Datei-Landkarte (Ziel — wächst mit; NICHT alle Files sofort füllen)
 - main.py                     Einstieg: verdrahtet config + Daten + Strategie + Engine + analytics.
-- config/paths.py             Pfad-Konstanten (data/-Ordner).
+- config/paths.py             Pfad-Konstanten (raw/, processed/, manifest.csv).
 - config/settings.py          Startgeld, Slippage, Instrument-Defs. Konstanten / dataclass.
 - data_getter/getter.py       Download der raw-ZIPs + Integrität (s.o.).
 - data_getter/cleaner.py      raw-ZIP → kanonisches processed-Parquet (parsen, Header, sortieren).
@@ -78,8 +78,8 @@ Libs: pandas, requests, pyarrow, python-dotenv.
 - engine/position.py          Die EINE offene Position + Trade-Log + Equity (Zustand).
 - analytics/metrics.py        Sharpe, Profit Factor … (Funktionen).
 - analytics/visualisation.py  Equity-Kurve, P&L (Funktionen).
-- raw/                   Enthält Rohe Daten von dem Daten-Anbieter
-- processed/             Enthält die verarbeiteten Roh-Daten
+- raw/                        Enthält Rohe Daten von dem Daten-Anbieter
+- processed/                  Enthält die verarbeiteten Roh-Daten
 
 Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit Slippage)
 → position/Konto aktualisieren → analytics.  (Signal = Absicht; Fill = was real geschah.)
