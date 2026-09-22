@@ -1,0 +1,16 @@
+"""Zentrale Pfad-Konstanten.
+
+Alle anderen Module importieren Pfade NUR von hier. Dadurch ist ein Umzug der
+Datenordner eine Aenderung an genau einer Stelle.
+"""
+
+from pathlib import Path
+
+# Vom Ort DIESER Datei aus hochrechnen, nicht vom Arbeitsverzeichnis:
+# so stimmen die Pfade unabhaengig davon, von wo aus Python gestartet wurde.
+# paths.py liegt in config/ -> ein .parent ist config/, zwei sind der Projekt-Root.
+ROOT = Path(__file__).resolve().parent.parent
+
+RAW_DIR = ROOT / "raw"
+PROCESSED_DIR = ROOT / "processed"
+MANIFEST_PATH = ROOT / "manifest.csv"

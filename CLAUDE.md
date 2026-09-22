@@ -24,6 +24,13 @@ Libs: pandas, requests, pyarrow, python-dotenv.
   validiert den DataFrame VOR dem Run. Dadurch ist der Engine egal, woher eine Spalte
   kommt (Orderflow, Indikator, ML) — das macht sie über Strategien wiederverwendbar.
 - Strikte Trennung: Signal (Strategie) ↔ Order ↔ Fill/Execution ↔ Position.
+- Loop-Ebene = 1-MINUTEN-ZEIT-BARS, nicht Ticks (Entscheidung 2026-09-20).
+  Grund: ein Monat BTCUSDT sind ~24 Mio. aggTrades → ein Python-Loop darüber dauert
+  Minuten bis eine Viertelstunde pro Run. 1-min-Bars sind ~44.600 Zeilen → Sekunden.
+  (Volumen-Bars wären für VPIN/OFI fachlich besser und bleiben eine spätere Option;
+  Zeit-Bars bewusst gewählt, weil leichter nachvollziehbar.)
+- KEIN Lookahead: Signal aus Bar i wird zum `open` von Bar i+1 + Slippage gefüllt.
+  Von Anfang an so bauen, sonst wird es ein stiller Bug, der Ergebnisse schönrechnet.
 - OUT OF SCOPE (spätere Fortsetzung, Strategy-Hedging): Pairs, Arbitrage, News-Trading.
   → engine/portfolio.py bleibt LEER (Multi-Positions-Logik; nicht befüllen).
 
@@ -34,6 +41,7 @@ Libs: pandas, requests, pyarrow, python-dotenv.
 - Kleine Klasse ok für reinen Zustand: Position.
 - `@dataclass` für reine Datenbündel ohne Verhalten: Order, Fill, Settings.
 - Alles Zustandslose (laden, parsen, Features, Metriken) = Funktionen.
+- Am Anfang jeder session, überprüfe ob das Conda enviroment "Trading" aktiviert ist, wenn nicht, aktiviere es.
 
 ## Daten-Pipeline: drei Ebenen — "raw ist heilig"
 1. raw/       ZIPs exakt wie heruntergeladen. UNVERÄNDERLICH, nie editieren/löschen.
@@ -42,6 +50,19 @@ Libs: pandas, requests, pyarrow, python-dotenv.
                    Einmal pro Symbol erzeugt und gespeichert.
 3. Features (CVD…) Zur LAUFZEIT im Speicher berechnet. Strategie-spezifisch.
                    NICHT cachen → verhindert stale-cache-Bugs beim Weiterentwickeln.
+
+Wo liegen die BARS? → in processed/, als ZWEITE Datei neben dem Trade-Parquet.
+- Begründung: Bar-Bildung ist deterministische, strategie-UNABHÄNGIGE Aggregation —
+  kein Feature. Sie bei jedem Run über 24 Mio. Zeilen neu zu rechnen kostet ~30 s/Run.
+  Nebeneffekt, der hier zählt: 44.600 Bars kann man öffnen und anschauen, 24 Mio. nicht.
+- Das Trade-Level-Parquet bleibt TROTZDEM erhalten (kanonische Ebene, später für VPIN/Tick).
+- Bar-Größe gehört in den DATEINAMEN (BTCUSDT-2026-08_1min.parquet), damit nie zwei
+  Auflösungen stillschweigend vermischt werden.
+- Bar-Schema hält nur Rohaggregate, KEINE Features:
+  timestamp (Bar-Start, UTC), open, high, low, close, volume, buy_volume, sell_volume, trades
+  → buy_volume = Volumen, bei dem der KÄUFER Aggressor war (isBuyerMaker == False).
+  → delta = buy_volume - sell_volume und cvd = delta.cumsum() bleiben LAUFZEIT (Ebene 3).
+- Minuten ohne Trades werden weggelassen (bei BTCUSDT kommen keine vor).
 
 ## Daten-Details: Binance aggTrades (Fallstricke!)
 - Quelle: data.binance.vision, monatliche ZIPs (NICHT die REST-API fürs Backfill).
@@ -52,6 +73,9 @@ Libs: pandas, requests, pyarrow, python-dotenv.
 - timestamp ist MIKROSEKUNDEN (seit 2025) → beim Parsen `unit="us"`, sonst falsches Datum.
 - isBuyerMaker=True → der VERKÄUFER war der Aggressor (wichtig fürs CVD-Vorzeichen).
 - aggTrades fasst Trades gleicher Preis/Seite/Zeit zusammen (firstId..lastId).
+- GRÖSSENORDNUNG (gemessen an BTCUSDT 2026-08): 2,07 GB CSV ≈ 24 Mio. Zeilen pro Monat.
+  → beim Parsen NICHT am Stück laden: `usecols` (nur price, qty, timestamp, isBuyerMaker)
+    + `chunksize`, und das Parquet über `pyarrow.ParquetWriter` stückweise schreiben.
 
 ## Download-Integrität — "nichts geht verloren"
 - Ein Getter PRO Provider (getter.py = Binance; später databento). Alle münden über
@@ -60,7 +84,10 @@ Libs: pandas, requests, pyarrow, python-dotenv.
   1. Checksum prüfen: SHA256 der ZIP gegen die `.CHECKSUM`.
   2. Atomic write: erst in `.part` laden, erst nach bestandener Prüfung final umbenennen.
   3. Idempotent: existiert & gültig → überspringen (Skript jederzeit neustartbar).
-  4. Manifest: manifest.csv (im Projekt-Root) mitschreiben (Symbol, Monat, Checksum, Zeilen, Datum).
+  4. Manifest: manifest.csv (im Projekt-Root) mitschreiben (symbol, month, sha256, size_bytes,
+     downloaded_at). Die Zeilenzahl trägt der cleaner nach (er zählt beim Parsen ohnehin).
+- .CHECKSUM bleibt dauerhaft neben der ZIP in raw/ (Idempotenz-Prüfung läuft offline dagegen).
+- Getter-Aufruf: `python -m data_getter.getter` (Symbol + Monate als Konstanten unten im File).
 
 ## Datei-Landkarte (Ziel — wächst mit; NICHT alle Files sofort füllen)
 - main.py                     Einstieg: verdrahtet config + Daten + Strategie + Engine + analytics.
@@ -85,8 +112,9 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
 → position/Konto aktualisieren → analytics.  (Signal = Absicht; Fill = was real geschah.)
 
 ## Build-Reihenfolge (Haken, wenn verstanden UND getestet)
-1. getter.py: raw-ZIPs holen + verifizieren
-2. cleaner.py: raw-ZIP → processed-Parquet
+0. [x] config/paths.py: Pfad-Konstanten, vom File aus verankert (ROOT = .parent.parent)
+1. [x] getter.py: raw-ZIPs holen + verifizieren
+2. cleaner.py: raw-ZIP → processed-Trade-Parquet, daraus 1-min-Bar-Parquet
 3. loader.py + engine-Grundgerüst: Parquet laden, row-by-row Loop
 4. processor.py: erstes Feature (CVD)
 5. base.py + strategy_01.py + Column-Contract-Validierung
@@ -95,7 +123,13 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
 8. Optimierung: erst Out-of-Sample (train/test), später Walk-forward
 
 ## Aktueller Stand
-- es liegt ein Monat-BTCUSDT-aggTrades-2026-08 Daten vor, die sind im korrekten Format
+- raw/ enthält BTCUSDT-aggTrades 2026-07 und 2026-08 als ZIP (je ~360 MB, darin je eine
+  CSV mit ~2,07 GB) + .CHECKSUM, per getter.py geladen und verifiziert. Beide stehen im
+  manifest.csv. Die alte manuell geladene CSV ist gelöscht → raw/ ist einheitlich.
+- Der cleaner liest die CSV DIREKT aus der ZIP (pandas kann das), nie entpacken —
+  sonst gäbe es wieder zwei Formen derselben Daten in raw/.
+- Format der CSV manuell verifiziert: µs-Timestamps, kein Header, 8 Spalten.
+- processed/ ist leer.
 
 ## Für später (Walk-forward)
 - Erst auf 6–12 Monaten bauen/debuggen, dann Multi-Jahr.
@@ -103,5 +137,10 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
   3:1–4:1 train:test; 2–4 Jahre Daten für mehrere Regimes.
 
 ## Status
-- Alter Code bewusst gelöscht → Neuaufbau mit Verständnis. Leeres Datei-Gerüst steht.
-- BTCUSDT aggTrades 2026-08 manuell geprüft: µs, kein Header, 8 Spalten bestätigt.
+- Alter Code bewusst gelöscht → Neuaufbau mit Verständnis. Datei-Gerüst steht.
+- Fertig und getestet: config/paths.py (Schritt 0), data_getter/getter.py (Schritt 1).
+  Alle anderen .py sind noch leer.
+- Conda-Env `trading` läuft (getestet mit `conda run -n trading`). requests + pyarrow
+  am 2026-09-22 per pip nachinstalliert (pandas kam ebenfalls über pip).
+- Nächster Schritt: Konzepte zu cleaner.py (ZIP direkt lesen, chunksize, usecols,
+  ParquetWriter stückweise, 1-min-Bars), dann Code.
