@@ -1,0 +1,103 @@
+# strategy_01 — Absorption (Trendfortsetzung)
+
+Quelle: Strategie-Beschreibung des Users (2026-09-24), präzisiert im Gespräch.
+Diese Datei ist die verbindliche Regel-Grundlage. Jede Regel wird beim Bauen abgehakt.
+Instrument Phase 1: BTCUSDT (Binance), Daten in UTC.
+
+## Grundidee
+Handelt Trendfortsetzungen. Im Pullback testet der Preis die "Verteidigungslinie" des
+Trends (letztes Swing-Low im Uptrend bzw. Swing-High im Downtrend). Absorption: der CVD
+macht dort ein neues Extrem (per Wick), der Preis NICHT → die Gegenbewegung wird
+absorbiert, der Trend setzt sich wahrscheinlich fort.
+- Uptrend: CVD unterschreitet sein Level, Preis nicht → LONG
+- Downtrend: CVD überschreitet sein Level, Preis nicht → SHORT
+
+## Zeit
+- Rohdaten sind UTC. Umrechnung nach `America/New_York` per tz_convert (Sommerzeit
+  automatisch) — NIE Stunden von Hand verschieben.
+- Session 9:30–16:30 NY. Entries nur 9:30–16:29 NY. Swings, Trend und Absorption-
+  Erkennung laufen durchgehend (auch außerhalb der Session, kein täglicher Reset).
+- Zwangsschluss: Strategie gibt in der 16:29-Bar FLAT → Fill zum open der 16:30-Bar.
+
+## Timeframes
+- Basis: 1-min-Bars (Engine-Loop). 5-min-Bars werden daraus resampled.
+- LOOKAHEAD-REGEL: eine 5-min-Kerze ist erst ab der 1-min-Bar sichtbar, mit der sie
+  ENDET (10:00–10:05 erst ab der 10:04-Bar). Eigener Lookahead-Test.
+
+## Swings (identisch auf 1m und 5m)
+- Swing-High: Up-Kerze (close > open), direkt gefolgt von Down-Kerze (close < open).
+  Level = höheres `high` der beiden.
+- Swing-Low: Down-Kerze, direkt gefolgt von Up-Kerze. Level = tieferes `low` der beiden.
+- Doji (close == open) ist weder Up noch Down → bildet kein Muster.
+- Bestätigt (= bekannt) ab dem Schluss der ZWEITEN Kerze. Kein Lookahead nach rechts.
+- CVD-Level eines Swings: Swing-Low → tiefstes CVD-Tief der beiden Kerzen;
+  Swing-High → höchstes CVD-Hoch der beiden Kerzen (exakte Wicks, s. Daten).
+
+## Trend (5m, Break of Structure)
+- 5m-Kerze SCHLIESST über dem letzten Swing-High → Trend "up".
+- 5m-Kerze SCHLIESST unter dem letzten Swing-Low → Trend "down".
+- Läuft durchgehend über den ganzen Datensatz; Trend um 9:30 = Ergebnis des letzten
+  BOS davor. Vor dem ersten BOS im Datensatz: Trend unbekannt → keine Trades.
+
+## Beobachtetes Level
+- Uptrend: letztes (aktuellstes) 5m-Swing-Low. Downtrend: letztes 5m-Swing-High.
+- Unterschreitet (Uptrend) bzw. überschreitet (Downtrend) der PREIS das Level per Wick,
+  bevor Absorption erkannt wurde → Level "verbraucht", weiter mit dem nächsten Swing.
+
+## Absorption-Erkennung (MINÜTLICH)
+Nach jeder 1-min-Bar (Uptrend; Downtrend gespiegelt):
+- Level noch nicht verbraucht UND CVD-Tief dieser Minute < CVD-Level des Swings
+  → Absorption erkannt.
+- Verletzen Preis UND CVD ihr Level in DERSELBEN Minute → keine Absorption
+  (Preis hat nachgezogen) → Level verbraucht.
+- Jede Kerze nach dem Swing zählt als Test (keine Nähe-Bedingung).
+
+## Entry (1m)
+- Bei Erkennung: letztes 1m-Swing-High (Uptrend) bzw. 1m-Swing-Low (Downtrend)
+  festhalten. Wird während des Wartens NICHT verschoben.
+- Entry-Signal, sobald eine 1m-Kerze über (Uptrend) / unter (Downtrend) diesem Level
+  SCHLIESST (1m-BOS in Trendrichtung) — nur innerhalb 9:30–16:29 NY.
+- Fill: open der nächsten 1m-Bar (+ Slippage). Entspricht "beim Schluss" (close und
+  nächstes open sind bei BTC gleich oder ~1 Cent auseinander), aber ohne Lookahead.
+
+## Invalidierung (während auf den 1m-Entry gewartet wird)
+1. Neuer 5m-BOS gegen den Trend → Setup verworfen, Trend wechselt.
+2. Preis verletzt das beobachtete 5m-Level doch noch per Wick → Setup verworfen.
+- Danach normal weiter mit dem nächsten relevanten Swing.
+- Neuer Test desselben Levels ohne Invalidierung: der ursprüngliche Absorption-
+  Referenzpunkt bleibt maßgeblich (kein Update).
+
+## Risk-Management
+- Stop-Loss (Long): 1 Tick unter dem tiefsten Tief der 5m-Kerze, in der die Absorption
+  erkannt wurde — so wie es beim Entry bekannt ist (Entry nach Ende der Kerze: ihr
+  endgültiges Tief; Entry innerhalb derselben Kerze: ihr Tief bis zur Entry-Minute).
+  Short gespiegelt (1 Tick über dem Hoch).
+- Tick = 0,01 USD (BTCUSDT), als Parameter (NQ/ES später anders).
+- Take-Profit: 1,3 × Stop-Distanz vom Entry-Preis.
+- Nur 1 Trade gleichzeitig. Zwangsschluss 16:30 NY (s. Zeit).
+- Stop und Ziel in DERSELBEN 1m-Bar berührt → Stop gilt als zuerst (konservativ).
+- Stop/Ziel werden INNERHALB der Bar ausgeführt (high/low), nicht zum nächsten open →
+  Signal muss Stop + Ziel mitliefern; base.py-Vertrag wird dafür erweitert (Schritt 6).
+
+## Daten, die die Strategie braucht
+- Durchgehender CVD (KEIN täglicher Reset — Level-Vergleiche über Mitternacht UTC).
+- Exakte CVD-Wicks: cleaner speichert pro 1m-Bar delta_high / delta_low (maximaler
+  Ausschlag des laufenden Deltas innerhalb der Minute, inkl. Startpunkt 0).
+  processor: cvd_open = cvd - delta; cvd_high = cvd_open + delta_high;
+  cvd_low = cvd_open + delta_low.
+
+## Bau-Reihenfolge
+- [x] cleaner: delta_high, delta_low (+ neu laufen lassen) — 2026-09-24
+- [ ] processor: add_cvd mit durchgehend-Option + cvd_open/high/low
+- [ ] processor: NY-Zeit
+- [ ] processor: 5m-Bars, lookahead-sicher auf 1m gelegt
+- [ ] processor: Swings 1m + 5m (inkl. CVD-Level)
+- [ ] processor: BOS + Trend (5m)
+- [ ] strategy_01: Zustandsmaschine (beobachten → Absorption → warten → Entry / Invalidierung)
+- [ ] Schritt 6: Orders + Ausführung mit Stop/Ziel intrabar, Position, 16:30-Schluss
+
+## Noch offen (vor strategy_01 klären)
+- Absorption vor 9:30 erkannt und 1m-BOS ebenfalls vor 9:30: verfällt das Setup, oder
+  wartet es auf den nächsten 1m-BOS ab 9:30?
+- Nach einem Trade: darf dasselbe 5m-Level erneut ein Setup auslösen?
+- Slippage-Wert (config/settings.py).

@@ -67,7 +67,11 @@ Wo liegen die BARS? → in processed/, als ZWEITE Datei neben dem Trade-Parquet.
 - Bar-Größe gehört in den DATEINAMEN (BTCUSDT-2026-08_1min.parquet), damit nie zwei
   Auflösungen stillschweigend vermischt werden.
 - Bar-Schema hält nur Rohaggregate, KEINE Features:
-  timestamp (Bar-Start, UTC), open, high, low, close, volume, buy_volume, sell_volume, trades
+  timestamp (Bar-Start, UTC), open, high, low, close, volume, buy_volume, sell_volume, trades,
+  delta_high, delta_low
+  → delta_high/low = max/min des laufenden Deltas INNERHALB der Minute (Start 0 zählt mit,
+    also delta_high ≥ 0 ≥ delta_low) = exakte CVD-Wicks. Nur aus Trades berechenbar,
+    deshalb im cleaner (Rohaggregat, Ebene 2). In ~97 % der Minuten > Endstand.
   → buy_volume = Volumen, bei dem der KÄUFER Aggressor war (buyer_is_aggressor == True).
   → trades = Summe n_trades = ECHTE Trades, nicht Anzahl aggTrades (anbieter-unabhängig).
   → Bars werden aus dem fertigen Trade-Parquet gebildet (zurücklesen, ~1 GB RAM), nicht pro
@@ -131,7 +135,7 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
 1. [x] getter.py: raw-ZIPs holen + verifizieren
 2. [x] cleaner.py: raw-ZIP → processed-Trade-Parquet, daraus 1-min-Bar-Parquet
 3. [x] loader.py + engine-Grundgerüst: Parquet laden, row-by-row Loop
-4. processor.py: erstes Feature (CVD)
+4. [x] processor.py: erstes Feature (CVD)
 5. base.py + strategy_01.py + Column-Contract-Validierung
 6. orders.py + execution.py + position.py
 7. analytics/
@@ -165,7 +169,22 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
   am 2026-09-22 per pip nachinstalliert (pandas kam ebenfalls über pip).
 - Schritt 3 gebaut + getestet: data/loader.py, engine/engine.py (Grundgerüst), main.py
   (`python main.py`). Verstanden und abgehakt.
-- Nächster Schritt: Schritt 4 — processor.py, erstes Feature (CVD). Erst Plan erklären.
+- Schritt 4 gebaut + getestet: data/processor.py mit add_delta(), add_cvd(); in main.py
+  eingebunden. Verstanden und abgehakt.
+  - processor-Funktionen geben eine KOPIE zurück (keine versteckten Nebenwirkungen).
+  - CVD wird TÄGLICH um 00:00 UTC zurückgesetzt (groupby Tag + cumsum) → Wert hängt nicht
+    davon ab, ab welchem Monat geladen wird (getestet).
+  - Feature-Regel: Wert in Bar i nur aus Bars ≤ i. Test dafür: Feature auf ersten N Bars
+    == erste N Werte des Features auf allen Bars.
+- Schritt 5 (in Arbeit): strategy/base.py fertig + getestet. Noch offen: Column-Contract-
+  Prüfung in engine.py, strategy_01.py, Engine auf Strategy statt signal_fn umstellen.
+  - Signal = ZIEL-Position: LONG=1, FLAT=0, SHORT=-1 (Konstanten in base.py). Short erlaubt.
+  - Parameter über __init__ (z.B. Strategy01(threshold=…)) → später Optimierung.
+  - Strategie sieht nur die aktuelle Bar; Vergangenheit kommt als processor-Feature.
+- strategy_01 = Absorption (Trendfortsetzung, BOS/Swings auf 5m+1m, NY-Session).
+  VERBINDLICHE Spezifikation + Bau-Checkliste: strategy/strategy_01_spec.md — vor jeder
+  Arbeit an strategy_01 lesen, erledigte Punkte dort abhaken.
+  Exhaustion (Preis ↑/↓, CVD nicht) ist eine spätere, eigene Strategie.
 - Engine = Funktion run_backtest(bars, signal_fn). Zwei Phasen pro Bar: (1) pending_order
   aus der VORIGEN Bar zum open füllen, (2) dann signal_fn auf die fertige Bar. Das
   Lookahead-Verbot steckt in dieser Reihenfolge. itertuples (0,05 s für 89k Bars;

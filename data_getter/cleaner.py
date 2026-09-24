@@ -128,6 +128,13 @@ def build_bars(trades_path: Path) -> pd.DataFrame:
     # und danach gruppieren -- wie GROUP BY in SQL. Minuten ohne Trades entstehen
     # dabei gar nicht erst (so wie in CLAUDE.md festgelegt).
     minute = trades["timestamp"].dt.floor("min")
+
+    # Laufendes Delta INNERHALB jeder Minute (startet in jeder Minute bei 0).
+    # Sein Maximum/Minimum sind die "Wicks" der CVD-Kerze -- aus den fertigen Bars
+    # waeren sie nicht mehr rekonstruierbar, deshalb hier, wo es jeden Trade gibt.
+    signed_qty = trades["buy_qty"] - trades["sell_qty"]
+    trades["running_delta"] = signed_qty.groupby(minute).cumsum()
+
     bars = trades.groupby(minute).agg(
         # first/last haengen an der Reihenfolge -- die ist durch check_sorted garantiert.
         open=("price", "first"),
@@ -138,7 +145,13 @@ def build_bars(trades_path: Path) -> pd.DataFrame:
         buy_volume=("buy_qty", "sum"),
         sell_volume=("sell_qty", "sum"),
         trades=("n_trades", "sum"),
+        delta_high=("running_delta", "max"),
+        delta_low=("running_delta", "min"),
     )
+    # Der Startpunkt 0 gehoert zur Kerze wie das open zum Preis: laeuft das Delta
+    # nur nach unten, ist der hoechste Punkt trotzdem 0 (und umgekehrt).
+    bars["delta_high"] = bars["delta_high"].clip(lower=0.0)
+    bars["delta_low"] = bars["delta_low"].clip(upper=0.0)
     # Nach groupby ist die Minute der Index -- zurueck in eine normale Spalte.
     return bars.reset_index()
 

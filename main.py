@@ -4,6 +4,7 @@ Aufruf aus dem Projekt-Root:  python main.py
 """
 
 from data.loader import load_bars
+from data.processor import add_cvd
 from engine.engine import run_backtest
 
 SYMBOL = "BTCUSDT"
@@ -17,5 +18,6 @@ def no_signal(bar):
 
 if __name__ == "__main__":
     bars = load_bars(SYMBOL, MONTHS)
+    bars = add_cvd(bars)
     fills = run_backtest(bars, no_signal)
     print(f"{len(bars):,} Bars durchlaufen, {len(fills)} Fills.")
