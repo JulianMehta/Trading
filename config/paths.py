@@ -14,3 +14,10 @@ ROOT = Path(__file__).resolve().parent.parent
 RAW_DIR = ROOT / "raw"
 PROCESSED_DIR = ROOT / "processed"
 MANIFEST_PATH = ROOT / "manifest.csv"
+
+
+def processed_path(symbol: str, year: int, month: int, kind: str) -> Path:
+    # kind = "trades" oder "1min". Hier statt im cleaner, weil cleaner (schreibt)
+    # UND loader (liest) denselben Namen brauchen. Die Bar-Groesse steht im
+    # Dateinamen, damit nie zwei Aufloesungen still vermischt werden.
+    return PROCESSED_DIR / f"{symbol}-{year}-{month:02d}_{kind}.parquet"

@@ -89,10 +89,11 @@ def append_to_manifest(symbol: str, year: int, month: int,
     with open(MANIFEST_PATH, "a", newline="") as f:
         writer = csv.writer(f)
         if needs_header:
-            writer.writerow(["symbol", "month", "sha256", "size_bytes", "downloaded_at"])
+            writer.writerow(["symbol", "month", "sha256", "size_bytes", "downloaded_at", "rows"])
         # UTC, damit die Zeit eindeutig ist -- egal in welcher Zeitzone der Rechner steht.
         downloaded_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
-        writer.writerow([symbol, f"{year}-{month:02d}", sha256, size_bytes, downloaded_at])
+        # rows bleibt leer: die Zeilenzahl kennt erst der cleaner, er traegt sie nach.
+        writer.writerow([symbol, f"{year}-{month:02d}", sha256, size_bytes, downloaded_at, ""])
 
 
 def download_month(symbol: str, year: int, month: int) -> None:

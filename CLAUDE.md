@@ -41,7 +41,7 @@ Libs: pandas, requests, pyarrow, python-dotenv.
 - Kleine Klasse ok für reinen Zustand: Position.
 - `@dataclass` für reine Datenbündel ohne Verhalten: Order, Fill, Settings.
 - Alles Zustandslose (laden, parsen, Features, Metriken) = Funktionen.
-- Am Anfang jeder session, überprüfe ob das Conda enviroment "Trading" aktiviert ist, wenn nicht, aktiviere es.
+- Am Anfang jeder session, überprüfe ob das Conda enviroment "trading" aktiviert ist, wenn nicht, aktiviere es.
 
 ## Daten-Pipeline: drei Ebenen — "raw ist heilig"
 1. raw/       ZIPs exakt wie heruntergeladen. UNVERÄNDERLICH, nie editieren/löschen.
@@ -50,6 +50,14 @@ Libs: pandas, requests, pyarrow, python-dotenv.
                    Einmal pro Symbol erzeugt und gespeichert.
 3. Features (CVD…) Zur LAUFZEIT im Speicher berechnet. Strategie-spezifisch.
                    NICHT cachen → verhindert stale-cache-Bugs beim Weiterentwickeln.
+
+Trade-Parquet (kanonisch, anbieter-neutral): processed/BTCUSDT-2026-08_trades.parquet
+  timestamp (UTC, µs), price (float64), qty (float64), buyer_is_aggressor (bool), n_trades (int64)
+- buyer_is_aggressor = NOT isBuyerMaker. Die verdrehte Binance-Logik wird im cleaner EINMAL
+  umgedreht; ab hier gilt überall: True = Käufer hat aggressiv gekauft.
+- n_trades = lastId - firstId + 1 (echte Trades hinter einem aggTrade).
+- Nicht sortiert, sondern GEPRÜFT (Zeit darf nie rückwärts laufen) — stückweise kann man
+  nicht sortieren; Binance liefert bereits geordnet. Abweichung → laut abbrechen.
 
 Wo liegen die BARS? → in processed/, als ZWEITE Datei neben dem Trade-Parquet.
 - Begründung: Bar-Bildung ist deterministische, strategie-UNABHÄNGIGE Aggregation —
@@ -60,7 +68,10 @@ Wo liegen die BARS? → in processed/, als ZWEITE Datei neben dem Trade-Parquet.
   Auflösungen stillschweigend vermischt werden.
 - Bar-Schema hält nur Rohaggregate, KEINE Features:
   timestamp (Bar-Start, UTC), open, high, low, close, volume, buy_volume, sell_volume, trades
-  → buy_volume = Volumen, bei dem der KÄUFER Aggressor war (isBuyerMaker == False).
+  → buy_volume = Volumen, bei dem der KÄUFER Aggressor war (buyer_is_aggressor == True).
+  → trades = Summe n_trades = ECHTE Trades, nicht Anzahl aggTrades (anbieter-unabhängig).
+  → Bars werden aus dem fertigen Trade-Parquet gebildet (zurücklesen, ~1 GB RAM), nicht pro
+    Chunk — sonst würden Minuten an Chunk-Grenzen zerschnitten.
   → delta = buy_volume - sell_volume und cvd = delta.cumsum() bleiben LAUFZEIT (Ebene 3).
 - Minuten ohne Trades werden weggelassen (bei BTCUSDT kommen keine vor).
 
@@ -85,17 +96,21 @@ Wo liegen die BARS? → in processed/, als ZWEITE Datei neben dem Trade-Parquet.
   2. Atomic write: erst in `.part` laden, erst nach bestandener Prüfung final umbenennen.
   3. Idempotent: existiert & gültig → überspringen (Skript jederzeit neustartbar).
   4. Manifest: manifest.csv (im Projekt-Root) mitschreiben (symbol, month, sha256, size_bytes,
-     downloaded_at). Die Zeilenzahl trägt der cleaner nach (er zählt beim Parsen ohnehin).
+     downloaded_at, rows). Getter lässt `rows` leer; der cleaner trägt die Zeilenzahl nach
+     (er zählt beim Parsen ohnehin). Eine Zeile pro Monat.
 - .CHECKSUM bleibt dauerhaft neben der ZIP in raw/ (Idempotenz-Prüfung läuft offline dagegen).
 - Getter-Aufruf: `python -m data_getter.getter` (Symbol + Monate als Konstanten unten im File).
 
 ## Datei-Landkarte (Ziel — wächst mit; NICHT alle Files sofort füllen)
 - main.py                     Einstieg: verdrahtet config + Daten + Strategie + Engine + analytics.
-- config/paths.py             Pfad-Konstanten (raw/, processed/, manifest.csv).
+- config/paths.py             Pfad-Konstanten (raw/, processed/, manifest.csv) + processed_path()
+                              (Parquet-Dateinamen; cleaner schreibt, loader liest → EINE Stelle).
 - config/settings.py          Startgeld, Slippage, Instrument-Defs. Konstanten / dataclass.
 - data_getter/getter.py       Download der raw-ZIPs + Integrität (s.o.).
 - data_getter/cleaner.py      raw-ZIP → kanonisches processed-Parquet (parsen, Header, sortieren).
 - data/loader.py              Parquet → DataFrame. Stumpfes I/O, kein Feature-Kram.
+                              load_bars(symbol, [(Jahr, Monat), …]); timestamp bleibt normale
+                              Spalte. load_trades erst, wenn gebraucht (VPIN/Tick).
 - data/processor.py           Feature-Berechnung zur Laufzeit (add_cvd() …). Strategie-spezifisch.
 - strategy/base.py            Abstrakte Basisklasse (ABC): generate_signal() + required_columns.
 - strategy/strategy_01.py     Erste konkrete Strategie, erfüllt den base-Vertrag.
@@ -114,8 +129,8 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
 ## Build-Reihenfolge (Haken, wenn verstanden UND getestet)
 0. [x] config/paths.py: Pfad-Konstanten, vom File aus verankert (ROOT = .parent.parent)
 1. [x] getter.py: raw-ZIPs holen + verifizieren
-2. cleaner.py: raw-ZIP → processed-Trade-Parquet, daraus 1-min-Bar-Parquet
-3. loader.py + engine-Grundgerüst: Parquet laden, row-by-row Loop
+2. [x] cleaner.py: raw-ZIP → processed-Trade-Parquet, daraus 1-min-Bar-Parquet
+3. [x] loader.py + engine-Grundgerüst: Parquet laden, row-by-row Loop
 4. processor.py: erstes Feature (CVD)
 5. base.py + strategy_01.py + Column-Contract-Validierung
 6. orders.py + execution.py + position.py
@@ -129,7 +144,13 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
 - Der cleaner liest die CSV DIREKT aus der ZIP (pandas kann das), nie entpacken —
   sonst gäbe es wieder zwei Formen derselben Daten in raw/.
 - Format der CSV manuell verifiziert: µs-Timestamps, kein Header, 8 Spalten.
-- processed/ ist leer.
+- processed/ enthält für 2026-07 und 2026-08 je _trades.parquet (~210 MB) + _1min.parquet
+  (44.640 Bars = 31 Tage × 1440, keine Minute fehlt). manifest.csv hat `rows` für beide.
+  Verifiziert: Zeilen = `unzip | wc -l`, Volumen Bars = Trades, buy+sell = volume, OHLC
+  konsistent, Käufer-Anteil ~50 %. Laufzeit cleaner: ~12 s pro Monat.
+  (Aug: echte Rally 18.–21.08. von ~64.700 auf ~78.300 — kein Datenfehler.)
+- Cleaner-Aufruf: `python -m data_getter.cleaner` (Symbol + Monate als Konstanten unten).
+- VS Code: Interpreter muss auf `trading` stehen, sonst gelbe Import-Warnungen (Code läuft trotzdem).
 
 ## Für später (Walk-forward)
 - Erst auf 6–12 Monaten bauen/debuggen, dann Multi-Jahr.
@@ -138,9 +159,17 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
 
 ## Status
 - Alter Code bewusst gelöscht → Neuaufbau mit Verständnis. Datei-Gerüst steht.
-- Fertig und getestet: config/paths.py (Schritt 0), data_getter/getter.py (Schritt 1).
-  Alle anderen .py sind noch leer.
+- Fertig und getestet: config/paths.py (Schritt 0), data_getter/getter.py (Schritt 1),
+  data_getter/cleaner.py (Schritt 2). Alle anderen .py sind noch leer.
 - Conda-Env `trading` läuft (getestet mit `conda run -n trading`). requests + pyarrow
   am 2026-09-22 per pip nachinstalliert (pandas kam ebenfalls über pip).
-- Nächster Schritt: Konzepte zu cleaner.py (ZIP direkt lesen, chunksize, usecols,
-  ParquetWriter stückweise, 1-min-Bars), dann Code.
+- Schritt 3 gebaut + getestet: data/loader.py, engine/engine.py (Grundgerüst), main.py
+  (`python main.py`). Verstanden und abgehakt.
+- Nächster Schritt: Schritt 4 — processor.py, erstes Feature (CVD). Erst Plan erklären.
+- Engine = Funktion run_backtest(bars, signal_fn). Zwei Phasen pro Bar: (1) pending_order
+  aus der VORIGEN Bar zum open füllen, (2) dann signal_fn auf die fertige Bar. Das
+  Lookahead-Verbot steckt in dieser Reihenfolge. itertuples (0,05 s für 89k Bars;
+  iterrows ~13x langsamer). signal_fn ist Übergangslösung → Schritt 5: Strategy.
+  Fill vorläufig = open ohne Slippage → Schritt 6: execution.py.
+- Lookahead-Test: close(i) == open(i+1) bei ~50 % der BTC-Bars → Preis allein beweist
+  nichts; Test an Bar mit close ≠ nächstem open bzw. über den Zeitstempel prüfen.

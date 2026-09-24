@@ -1,0 +1,211 @@
+"""raw-ZIP -> kanonische Parquet-Dateien in processed/.
+
+Pro Monat entstehen ZWEI Dateien:
+1. <SYMBOL>-<YYYY>-<MM>_trades.parquet  jeder aggTrade, kanonisches Schema (s. TRADES_SCHEMA)
+2. <SYMBOL>-<YYYY>-<MM>_1min.parquet    1-Minuten-Bars, daraus gebildet
+
+Dieselben Regeln wie im Getter: erst in `.part` schreiben, dann umbenennen (atomic),
+und fertige Monate ueberspringen (idempotent).
+
+Aufruf aus dem Projekt-Root:  python -m data_getter.cleaner
+"""
+
+import csv
+from pathlib import Path
+
+import pandas as pd
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+from config.paths import MANIFEST_PATH, PROCESSED_DIR, RAW_DIR, processed_path
+from data_getter.getter import file_name, is_valid
+
+# Die Binance-CSV hat KEINE Kopfzeile -> wir vergeben die Namen selbst,
+# in genau der Reihenfolge, in der die Spalten in der Datei stehen.
+RAW_COLUMNS = ["aggTradeId", "price", "qty", "firstId", "lastId",
+               "timestamp", "isBuyerMaker", "isBestMatch"]
+
+# Typen gleich beim Lesen festlegen: sonst muss pandas jede Spalte erst
+# erraten, und Raten kann in einem Chunk anders ausfallen als im naechsten.
+# Nur die hier genannten Spalten werden gelesen (aggTradeId, isBestMatch nicht).
+RAW_DTYPES = {
+    "price": "float64",
+    "qty": "float64",
+    "firstId": "int64",
+    "lastId": "int64",
+    "timestamp": "int64",
+    "isBuyerMaker": "bool",
+}
+
+# Das kanonische Trade-Format -- anbieter-neutral. Ein spaeterer Databento-cleaner
+# muss in GENAU dieses Schema uebersetzen. Explizit statt "was pandas gerade liefert",
+# damit jede Abweichung beim Schreiben als Fehler auffaellt.
+TRADES_SCHEMA = pa.schema([
+    ("timestamp", pa.timestamp("us", tz="UTC")),
+    ("price", pa.float64()),
+    ("qty", pa.float64()),
+    ("buyer_is_aggressor", pa.bool_()),
+    ("n_trades", pa.int64()),
+])
+
+# 1 Mio. Zeilen pro Stueck: ~24 Stuecke pro Monat, jedes nur einige 10 MB im Speicher.
+CHUNK_ROWS = 1_000_000
+
+
+def clean_chunk(raw: pd.DataFrame) -> pd.DataFrame:
+    return pd.DataFrame({
+        # Binance liefert Mikrosekunden seit 1970 -- ohne unit="us" kaeme ein falsches Datum.
+        "timestamp": pd.to_datetime(raw["timestamp"], unit="us", utc=True),
+        "price": raw["price"],
+        "qty": raw["qty"],
+        # Die EINZIGE Stelle, an der die verdrehte Binance-Logik umgedreht wird.
+        # ~ ist "nicht" fuer eine ganze Spalte (True <-> False).
+        "buyer_is_aggressor": ~raw["isBuyerMaker"],
+        # Ein aggTrade fasst die Trades firstId..lastId zusammen (beide inklusive).
+        "n_trades": raw["lastId"] - raw["firstId"] + 1,
+    })
+
+
+def check_sorted(trades: pd.DataFrame, previous_last) -> None:
+    # Wir koennen stueckweise nicht sortieren, also pruefen wir: innerhalb des
+    # Stuecks UND an der Grenze zum vorherigen Stueck darf die Zeit nie zurueckspringen.
+    # Gleiche Zeitstempel sind erlaubt (mehrere Trades in derselben Mikrosekunde).
+    if not trades["timestamp"].is_monotonic_increasing:
+        raise ValueError("Zeitstempel innerhalb eines Stuecks nicht aufsteigend.")
+    if previous_last is not None and trades["timestamp"].iloc[0] < previous_last:
+        raise ValueError("Zeitstempel springt an einer Stueck-Grenze zurueck.")
+
+
+def write_trades_parquet(zip_path: Path, target: Path,
+                         max_rows: int | None = None) -> int:
+    # max_rows: nur zum Testen (z.B. 3 Mio. Zeilen statt ~24 Mio.). None = alles.
+    # Gibt die Anzahl geschriebener Zeilen zurueck (fuers Manifest).
+    #
+    # pandas erkennt an der Endung .zip selbst, dass es entpacken muss -- und
+    # tut das beim Lesen im Speicher, ohne eine CSV auf die Platte zu legen.
+    # Mit chunksize liefert read_csv kein DataFrame, sondern einen "Reader",
+    # aus dem die for-Schleife unten Stueck fuer Stueck abholt.
+    reader = pd.read_csv(
+        zip_path,
+        header=None,
+        names=RAW_COLUMNS,
+        usecols=list(RAW_DTYPES),
+        dtype=RAW_DTYPES,
+        chunksize=CHUNK_ROWS,
+        nrows=max_rows,
+    )
+
+    rows = 0
+    previous_last = None
+    # ParquetWriter haelt die Datei offen, damit wir Stueck fuer Stueck anhaengen
+    # koennen. Das "with" schliesst sie am Ende sauber -- erst dann ist das Parquet
+    # gueltig (die Datei-Beschreibung wird beim Schliessen ans Ende geschrieben).
+    with pq.ParquetWriter(target, TRADES_SCHEMA) as writer:
+        for raw in reader:
+            trades = clean_chunk(raw)
+            check_sorted(trades, previous_last)
+            previous_last = trades["timestamp"].iloc[-1]
+
+            # preserve_index=False: der pandas-Zeilenindex (0, 1, 2, ...) ist keine Datenspalte.
+            writer.write_table(pa.Table.from_pandas(trades, schema=TRADES_SCHEMA,
+                                                    preserve_index=False))
+            rows += len(trades)
+            print(f"       {rows:>12,} Zeilen geschrieben")
+    return rows
+
+
+def build_bars(trades_path: Path) -> pd.DataFrame:
+    # Das fertige Trade-Parquet komplett lesen (~1 GB RAM): eine Minute kann ueber
+    # die Grenze zweier Stuecke laufen -- pro Stueck gebildet, wuerde sie zerschnitten.
+    trades = pd.read_parquet(trades_path)
+
+    # Volumen nach Seite trennen: .where(bedingung, 0.0) behaelt qty, wo die
+    # Bedingung wahr ist, und setzt sonst 0 -- danach reicht pro Minute ein sum().
+    trades["buy_qty"] = trades["qty"].where(trades["buyer_is_aggressor"], 0.0)
+    trades["sell_qty"] = trades["qty"].where(~trades["buyer_is_aggressor"], 0.0)
+
+    # Jeden Zeitstempel auf den Beginn seiner Minute abrunden (12:03:47 -> 12:03:00)
+    # und danach gruppieren -- wie GROUP BY in SQL. Minuten ohne Trades entstehen
+    # dabei gar nicht erst (so wie in CLAUDE.md festgelegt).
+    minute = trades["timestamp"].dt.floor("min")
+    bars = trades.groupby(minute).agg(
+        # first/last haengen an der Reihenfolge -- die ist durch check_sorted garantiert.
+        open=("price", "first"),
+        high=("price", "max"),
+        low=("price", "min"),
+        close=("price", "last"),
+        volume=("qty", "sum"),
+        buy_volume=("buy_qty", "sum"),
+        sell_volume=("sell_qty", "sum"),
+        trades=("n_trades", "sum"),
+    )
+    # Nach groupby ist die Minute der Index -- zurueck in eine normale Spalte.
+    return bars.reset_index()
+
+
+def set_manifest_rows(symbol: str, year: int, month: int, rows: int) -> None:
+    # CSV-Dateien kann man nicht "in der Mitte" aendern: ganz lesen, eine Zelle
+    # setzen, ganz neu schreiben. DictReader liefert jede Zeile als {spalte: wert}.
+    with open(MANIFEST_PATH, newline="") as f:
+        reader = csv.DictReader(f)
+        header = reader.fieldnames
+        entries = list(reader)
+
+    month_text = f"{year}-{month:02d}"
+    found = False
+    for entry in entries:
+        if entry["symbol"] == symbol and entry["month"] == month_text:
+            entry["rows"] = rows
+            found = True
+    if not found:
+        raise ValueError(f"{symbol} {month_text} fehlt im Manifest -- erst den Getter laufen lassen.")
+
+    # Auch hier atomic: ein Absturz mitten im Schreiben darf das Manifest nicht zerstoeren.
+    part = MANIFEST_PATH.with_name(MANIFEST_PATH.name + ".part")
+    with open(part, "w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=header)
+        writer.writeheader()
+        writer.writerows(entries)
+    part.rename(MANIFEST_PATH)
+
+
+def clean_month(symbol: str, year: int, month: int) -> None:
+    name = file_name(symbol, year, month)
+    zip_path = RAW_DIR / name
+    checksum_path = RAW_DIR / (name + ".CHECKSUM")
+    trades_path = processed_path(symbol, year, month, "trades")
+    bars_path = processed_path(symbol, year, month, "1min")
+
+    # Idempotenz: nur wenn BEIDE Dateien da sind, ist der Monat fertig. Fehlt eine,
+    # wird alles neu gebaut -- einfacher als Sonderfaelle, kostet nur etwas Zeit.
+    if trades_path.exists() and bars_path.exists():
+        print(f"[skip] {symbol} {year}-{month:02d} ist schon verarbeitet.")
+        return
+
+    # Nie aus einer ungeprueften oder beschaedigten ZIP etwas bauen.
+    if not is_valid(zip_path, checksum_path):
+        raise FileNotFoundError(f"{name} fehlt oder ist ungueltig -- erst den Getter laufen lassen.")
+
+    PROCESSED_DIR.mkdir(exist_ok=True)
+
+    print(f"[parse] {name} -> {trades_path.name}")
+    trades_part = trades_path.with_name(trades_path.name + ".part")
+    rows = write_trades_parquet(zip_path, trades_part)
+    trades_part.rename(trades_path)
+
+    print(f"[bars]  {bars_path.name}")
+    bars = build_bars(trades_path)
+    bars_part = bars_path.with_name(bars_path.name + ".part")
+    bars.to_parquet(bars_part, index=False)
+    bars_part.rename(bars_path)
+
+    set_manifest_rows(symbol, year, month, rows)
+    print(f"[ok]    {rows:,} Trades -> {len(bars):,} Bars.")
+
+
+if __name__ == "__main__":
+    SYMBOL = "BTCUSDT"
+    MONTHS = [(2026, 7), (2026, 8)]
+
+    for year, month in MONTHS:
+        clean_month(SYMBOL, year, month)
