@@ -15,8 +15,13 @@ absorbiert, der Trend setzt sich wahrscheinlich fort.
 ## Zeit
 - Rohdaten sind UTC. Umrechnung nach `America/New_York` per tz_convert (Sommerzeit
   automatisch) — NIE Stunden von Hand verschieben.
-- Session 9:30–16:30 NY. Entries nur 9:30–16:29 NY. Swings, Trend und Absorption-
-  Erkennung laufen durchgehend (auch außerhalb der Session, kein täglicher Reset).
+- Session 9:30–16:30 NY. Intraday-Strategie. Bar-Zeitstempel = Bar-START.
+- Entry-Signale nur in den Bars 9:30–16:28 NY (Fill spätestens zum open 16:29).
+  Die 16:29-Bar ist allein für den Zwangsschluss da (Entscheidung 2026-09-25).
+- Swings und Trend (5m-BOS) laufen durchgehend, auch außerhalb der Session → Trend um
+  9:30 = Ergebnis des letzten BOS davor, auch wenn der über Nacht war (Entscheidung
+  2026-09-25). Nur der Trend reicht über die Session hinaus.
+- Beobachtete Levels (und damit Absorption) dagegen NUR aus der Session (s. unten).
 - Zwangsschluss: Strategie gibt in der 16:29-Bar FLAT → Fill zum open der 16:30-Bar.
 
 ## Timeframes
@@ -41,6 +46,8 @@ absorbiert, der Trend setzt sich wahrscheinlich fort.
 
 ## Beobachtetes Level
 - Uptrend: letztes (aktuellstes) 5m-Swing-Low. Downtrend: letztes 5m-Swing-High.
+- NUR Swings aus der Session DESSELBEN Tages (entstanden ab 9:30 NY) zählen als Level.
+  Swings von vor 9:30 bzw. vom Vortag werden nie beobachtet (Intraday-Strategie).
 - Unterschreitet (Uptrend) bzw. überschreitet (Downtrend) der PREIS das Level per Wick,
   bevor Absorption erkannt wurde → Level "verbraucht", weiter mit dem nächsten Swing.
 
@@ -56,7 +63,7 @@ Nach jeder 1-min-Bar (Uptrend; Downtrend gespiegelt):
 - Bei Erkennung: letztes 1m-Swing-High (Uptrend) bzw. 1m-Swing-Low (Downtrend)
   festhalten. Wird während des Wartens NICHT verschoben.
 - Entry-Signal, sobald eine 1m-Kerze über (Uptrend) / unter (Downtrend) diesem Level
-  SCHLIESST (1m-BOS in Trendrichtung) — nur innerhalb 9:30–16:29 NY.
+  SCHLIESST (1m-BOS in Trendrichtung) — nur in den Bars 9:30–16:28 NY.
 - Fill: open der nächsten 1m-Bar (+ Slippage). Entspricht "beim Schluss" (close und
   nächstes open sind bei BTC gleich oder ~1 Cent auseinander), aber ohne Lookahead.
 
@@ -80,7 +87,9 @@ Nach jeder 1-min-Bar (Uptrend; Downtrend gespiegelt):
   Signal muss Stop + Ziel mitliefern; base.py-Vertrag wird dafür erweitert (Schritt 6).
 
 ## Daten, die die Strategie braucht
-- Durchgehender CVD (KEIN täglicher Reset — Level-Vergleiche über Mitternacht UTC).
+- Täglicher CVD, Reset 00:00 UTC (= bestehendes add_cvd). Reicht, weil der Reset
+  außerhalb der Session liegt und Levels nur aus der Session stammen → Swing und Test
+  liegen immer im selben CVD-Tag. (Entscheidung 2026-09-25; vorher "durchgehend" geplant.)
 - Exakte CVD-Wicks: cleaner speichert pro 1m-Bar delta_high / delta_low (maximaler
   Ausschlag des laufenden Deltas innerhalb der Minute, inkl. Startpunkt 0).
   processor: cvd_open = cvd - delta; cvd_high = cvd_open + delta_high;
@@ -88,16 +97,19 @@ Nach jeder 1-min-Bar (Uptrend; Downtrend gespiegelt):
 
 ## Bau-Reihenfolge
 - [x] cleaner: delta_high, delta_low (+ neu laufen lassen) — 2026-09-24
-- [ ] processor: add_cvd mit durchgehend-Option + cvd_open/high/low
-- [ ] processor: NY-Zeit
-- [ ] processor: 5m-Bars, lookahead-sicher auf 1m gelegt
+- [x] processor: cvd_open/high/low (auf dem täglichen CVD) — add_cvd_wicks(), 2026-09-25
+- [x] processor: NY-Zeit — add_ny_time() → Spalte time_ny, 2026-09-25
+- [x] processor: 5m-Bars, lookahead-sicher auf 1m gelegt — resample_5m() + attach_5m()
+      (merge_asof, Präfix m5_), 2026-09-25
 - [ ] processor: Swings 1m + 5m (inkl. CVD-Level)
 - [ ] processor: BOS + Trend (5m)
 - [ ] strategy_01: Zustandsmaschine (beobachten → Absorption → warten → Entry / Invalidierung)
 - [ ] Schritt 6: Orders + Ausführung mit Stop/Ziel intrabar, Position, 16:30-Schluss
 
-## Noch offen (vor strategy_01 klären)
-- Absorption vor 9:30 erkannt und 1m-BOS ebenfalls vor 9:30: verfällt das Setup, oder
-  wartet es auf den nächsten 1m-BOS ab 9:30?
-- Nach einem Trade: darf dasselbe 5m-Level erneut ein Setup auslösen?
-- Slippage-Wert (config/settings.py).
+## Geklärt (2026-09-25)
+- Absorption vor 9:30 erkannt und 1m-BOS ebenfalls vor 9:30 → Setup VERFÄLLT
+  (es wird nicht auf einen neuen 1m-BOS ab 9:30 gewartet).
+- Nach einem Trade darf dasselbe 5m-Level KEIN weiteres Setup auslösen (Level verbraucht).
+
+## Noch offen
+- Slippage-Wert → klären beim Bau von execution.py / config/settings.py (Schritt 6).

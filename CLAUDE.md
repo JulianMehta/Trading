@@ -185,6 +185,10 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
   VERBINDLICHE Spezifikation + Bau-Checkliste: strategy/strategy_01_spec.md — vor jeder
   Arbeit an strategy_01 lesen, erledigte Punkte dort abhaken.
   Exhaustion (Preis ↑/↓, CVD nicht) ist eine spätere, eigene Strategie.
+- processor-Features für strategy_01 (2026-09-25, gebaut + getestet): add_cvd_wicks()
+  (cvd_open/high/low), add_ny_time() (Spalte time_ny), resample_5m() (eigener 5m-DataFrame
+  mit known_at = Start + 4 min), attach_5m() (merge_asof, Präfix m5_; einzige Stelle, an
+  der 5m-Features auf 1m kommen). Täglicher CVD reicht (Levels nur aus der Session).
 - Engine = Funktion run_backtest(bars, signal_fn). Zwei Phasen pro Bar: (1) pending_order
   aus der VORIGEN Bar zum open füllen, (2) dann signal_fn auf die fertige Bar. Das
   Lookahead-Verbot steckt in dieser Reihenfolge. itertuples (0,05 s für 89k Bars;
