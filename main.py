@@ -1,23 +1,39 @@
-"""Einstieg: verdrahtet Daten + Strategie + Engine (+ spaeter analytics).
+"""Einstieg: verdrahtet Daten + Features + Strategie + Engine (+ spaeter analytics).
 
 Aufruf aus dem Projekt-Root:  python main.py
 """
 
+import pandas as pd
+
 from data.loader import load_bars
-from data.processor import add_cvd
+from data.processor import (add_cvd_wicks, add_ny_time, add_swings, add_trend,
+                            attach_5m, resample_5m)
 from engine.engine import run_backtest
+from strategy.strategy_01 import Strategy01
 
 SYMBOL = "BTCUSDT"
 MONTHS = [(2026, 7), (2026, 8)]
 
+# 5m-Spalten, die strategy_01 auf den 1m-Bars braucht (dort mit Praefix m5_).
+M5_COLUMNS = ["trend", "swing_high", "swing_high_cvd", "swing_low", "swing_low_cvd", "swing_start"]
 
-def no_signal(bar):
-    # Platzhalter, bis es in Schritt 5 eine echte Strategie gibt.
-    return None
+
+def build_features(bars: pd.DataFrame) -> pd.DataFrame:
+    # Reihenfolge zaehlt: resample_5m braucht die CVD-Wicks, und attach_5m ist die
+    # EINZIGE Stelle, an der 5m-Werte auf die 1m-Bars kommen (Lookahead-Schutz).
+    bars = add_cvd_wicks(bars)
+    bars = add_ny_time(bars)
+    bars = add_swings(bars)  # 1m-Swings: Entry-Referenz
+    bars_5m = add_trend(add_swings(resample_5m(bars)))
+    return attach_5m(bars, bars_5m, M5_COLUMNS)
 
 
 if __name__ == "__main__":
-    bars = load_bars(SYMBOL, MONTHS)
-    bars = add_cvd(bars)
-    fills = run_backtest(bars, no_signal)
+    bars = build_features(load_bars(SYMBOL, MONTHS))
+    strategy = Strategy01()
+    fills = run_backtest(bars, strategy)
+
+    events = pd.DataFrame(strategy.events)
     print(f"{len(bars):,} Bars durchlaufen, {len(fills)} Fills.")
+    if not events.empty:
+        print(events["event"].value_counts().to_string())

@@ -122,7 +122,7 @@ def add_swings(bars: pd.DataFrame) -> pd.DataFrame:
         "low": grouped["low"].min(),
         "cvd_high": grouped["cvd_high"].max(),
         "cvd_low": grouped["cvd_low"].min(),
-        "day": grouped["timestamp"].first().dt.floor("D"),
+        "start": grouped["timestamp"].first(),  # erste Kerze der Gruppe
     })
 
     # Jede Zeile bekommt die Werte der VORIGEN Gruppe. Die ist abgeschlossen, denn sie
@@ -134,12 +134,15 @@ def add_swings(bars: pd.DataFrame) -> pd.DataFrame:
     is_high = (prev["direction"] == 1) & (direction == -1)
     is_low = (prev["direction"] == -1) & (direction == 1)
     # Muster ueber den CVD-Reset hinweg: Preis-Level gilt, CVD-Level nicht vergleichbar.
-    same_cvd_day = prev["day"] == bars["timestamp"].dt.floor("D")
+    same_cvd_day = prev["start"].dt.floor("D") == bars["timestamp"].dt.floor("D")
 
     bars["swing_high"] = np.maximum(prev["high"], bars["high"]).where(is_high)
     bars["swing_low"] = np.minimum(prev["low"], bars["low"]).where(is_low)
     bars["swing_high_cvd"] = np.maximum(prev["cvd_high"], bars["cvd_high"]).where(is_high & same_cvd_day)
     bars["swing_low_cvd"] = np.minimum(prev["cvd_low"], bars["cvd_low"]).where(is_low & same_cvd_day)
+    # Beginn des Musters (erste Kerze der vorigen Gruppe): damit man pruefen kann, ob
+    # ein Swing KOMPLETT in einem Zeitfenster liegt (strategy_01: nur Session-Swings).
+    bars["swing_start"] = prev["start"].where(is_high | is_low)
     return bars
 
 

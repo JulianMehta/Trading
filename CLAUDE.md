@@ -136,7 +136,8 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
 2. [x] cleaner.py: raw-ZIP → processed-Trade-Parquet, daraus 1-min-Bar-Parquet
 3. [x] loader.py + engine-Grundgerüst: Parquet laden, row-by-row Loop
 4. [x] processor.py: erstes Feature (CVD)
-5. base.py + strategy_01.py + Column-Contract-Validierung
+5. [~] base.py + strategy_01.py + Column-Contract-Validierung (gebaut + getestet
+       2026-09-25; gemeinsame Durchsicht/Verständnis steht noch aus → dann Haken)
 6. orders.py + execution.py + position.py
 7. analytics/
 8. Optimierung: erst Out-of-Sample (train/test), später Walk-forward
@@ -176,8 +177,13 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
     davon ab, ab welchem Monat geladen wird (getestet).
   - Feature-Regel: Wert in Bar i nur aus Bars ≤ i. Test dafür: Feature auf ersten N Bars
     == erste N Werte des Features auf allen Bars.
-- Schritt 5 (in Arbeit): strategy/base.py fertig + getestet. Noch offen: Column-Contract-
-  Prüfung in engine.py, strategy_01.py, Engine auf Strategy statt signal_fn umstellen.
+- Schritt 5 gebaut + getestet (2026-09-25), Durchsicht mit User steht aus:
+  engine.validate_columns (Column-Contract), run_backtest(bars, strategy),
+  strategy/strategy_01.py (Zustandsmaschine OBSERVE/WAIT/IN_TRADE + Event-Log
+  strategy.events), main.build_features() (verdrahtet die processor-Kette).
+  Tests (Scratchpad, nicht im Repo): 12 Szenarien + Mutationstest, Zusammenspiel auf
+  Jul+Aug inkl. Präfix-Test über die ganze Kette und Start-Monat-Unabhängigkeit.
+  Offene Annahmen + Wochenend-Frage: strategy_01_spec.md ("BITTE BESTÄTIGEN").
   - Signal = ZIEL-Position: LONG=1, FLAT=0, SHORT=-1 (Konstanten in base.py). Short erlaubt.
   - Parameter über __init__ (z.B. Strategy01(threshold=…)) → später Optimierung.
   - Strategie sieht nur die aktuelle Bar; Vergangenheit kommt als processor-Feature.
@@ -188,11 +194,12 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
 - processor-Features für strategy_01 (2026-09-25, gebaut + getestet): add_cvd_wicks()
   (cvd_open/high/low), add_ny_time() (Spalte time_ny), resample_5m() (eigener 5m-DataFrame
   mit known_at = Start + 4 min), attach_5m() (merge_asof, Präfix m5_; einzige Stelle, an
-  der 5m-Features auf 1m kommen). Täglicher CVD reicht (Levels nur aus der Session).
-- Engine = Funktion run_backtest(bars, signal_fn). Zwei Phasen pro Bar: (1) pending_order
-  aus der VORIGEN Bar zum open füllen, (2) dann signal_fn auf die fertige Bar. Das
-  Lookahead-Verbot steckt in dieser Reihenfolge. itertuples (0,05 s für 89k Bars;
-  iterrows ~13x langsamer). signal_fn ist Übergangslösung → Schritt 5: Strategy.
-  Fill vorläufig = open ohne Slippage → Schritt 6: execution.py.
+  der 5m-Features auf 1m kommen), add_swings() (Dojis überbrückt, swing_start),
+  add_trend() (bos, trend). Täglicher CVD reicht (Levels nur aus der Session).
+- Engine = Funktion run_backtest(bars, strategy). Zwei Phasen pro Bar: (1) pending_target
+  aus der VORIGEN Bar zum open füllen, (2) dann strategy.generate_signal auf die fertige
+  Bar; nur Abweichung Ziel ≠ Ist wird zur Order. Das Lookahead-Verbot steckt in dieser
+  Reihenfolge. itertuples (ganzer Backtest Jul+Aug ~0,2 s). Fill vorläufig = open ohne
+  Slippage, Ausstieg nur 16:29-Zwangsschluss → Schritt 6: execution.py (Stop/Ziel).
 - Lookahead-Test: close(i) == open(i+1) bei ~50 % der BTC-Bars → Preis allein beweist
   nichts; Test an Bar mit close ≠ nächstem open bzw. über den Zeitstempel prüfen.

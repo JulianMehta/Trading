@@ -116,13 +116,35 @@ Nach jeder 1-min-Bar (Uptrend; Downtrend gespiegelt):
 - [x] processor: Swings 1m + 5m (inkl. CVD-Level) — add_swings(), 2026-09-25
 - [x] processor: BOS + Trend (5m) — add_trend() (Spalten bos, trend), 2026-09-25.
       Gemessen Jul+Aug: ~28 Trendwechsel/Tag; Warm-up nach 4 5m-Kerzen eingeschwungen.
-- [ ] strategy_01: Zustandsmaschine (beobachten → Absorption → warten → Entry / Invalidierung)
+- [x] strategy_01: Zustandsmaschine (beobachten → Absorption → warten → Entry / Invalidierung)
+      — Strategy01 (OBSERVE/WAIT/IN_TRADE), 2026-09-25. Ausstieg vorerst NUR per
+      16:29-Zwangsschluss. Jul+Aug: 101 Absorptionen, 61 Entries, 40 verworfen.
 - [ ] Schritt 6: Orders + Ausführung mit Stop/Ziel intrabar, Position, 16:30-Schluss
+      - Die Strategie muss erfahren, dass die Engine die Position per Stop/Ziel geschlossen
+        hat (sonst bleibt sie in IN_TRADE und meldet weiter LONG → Wieder-Einstieg!).
+        → Vertrag erweitern, z.B. aktuelle Position an generate_signal übergeben.
+      - Stop braucht das laufende Tief/Hoch der 5m-Kerze, in der die Absorption lag, bis
+        zur Entry-Minute (Absorption-Zeitpunkt steht im Event-Log).
 
 ## Geklärt (2026-09-25)
 - Absorption vor 9:30 erkannt und 1m-BOS ebenfalls vor 9:30 → Setup VERFÄLLT
   (es wird nicht auf einen neuen 1m-BOS ab 9:30 gewartet).
 - Nach einem Trade darf dasselbe 5m-Level KEIN weiteres Setup auslösen (Level verbraucht).
 
+## Annahmen beim Bau der Zustandsmaschine (2026-09-25) — BITTE BESTÄTIGEN
+1. "Session-Swing" = die ERSTE Kerze des Swing-Musters liegt ab 9:30 NY desselben Tages
+   (Muster 9:25+9:30 zählt nicht). Dafür liefert add_swings die Spalte swing_start.
+2. Verbrauch durch den Preis wird IMMER mitgeführt, auch wenn das Level gerade nicht
+   beobachtet wird (anderer Trend, Setup läuft, im Trade).
+3. Ein Level löst höchstens EIN Setup aus — auch nach einer Invalidierung, nicht nur
+   nach einem Trade.
+4. Die Entry-Prüfung beginnt mit der Bar NACH der Absorption-Bar. Referenz = letztes
+   1m-Swing, das bei der Erkennung bekannt ist.
+5. Invalidierung und Entry in derselben Bar → Invalidierung gewinnt (konservativ).
+6. "Weiter mit dem nächsten Swing" = mit dem nächsten NEU entstehenden Swing; ältere
+   Swings werden nicht wieder aktiviert.
+
 ## Noch offen
 - Slippage-Wert → klären beim Bau von execution.py / config/settings.py (Schritt 6).
+- Wochenende: BTC handelt 24/7, die Strategie handelt derzeit auch Sa/So in der NY-
+  Session (Jul+Aug: 18 von 61 Entries). Gewollt, oder nur Mo–Fr (wie später NQ/ES)?
