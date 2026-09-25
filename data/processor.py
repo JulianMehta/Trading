@@ -6,6 +6,7 @@ Regeln fuer jede Funktion hier:
    Verboten sind z.B. .max()/.mean() ueber die ganze Spalte oder .shift(-1).
 """
 
+import numpy as np
 import pandas as pd
 
 
@@ -102,3 +103,62 @@ def attach_5m(bars: pd.DataFrame, bars_5m: pd.DataFrame, columns: list[str]) -> 
     bars = pd.merge_asof(bars, visible, left_on="timestamp",
                          right_on="m5_known_at", direction="backward")
     return bars.drop(columns="m5_known_at")
+
+
+def add_swings(bars: pd.DataFrame) -> pd.DataFrame:
+    # Fuer 1m-Bars UND den 5m-DataFrame (braucht nur OHLC + cvd_high/low + timestamp).
+    # Swing-High = Up, (Dojis), Down; Swing-Low = Down, (Dojis), Up. Eingetragen in der
+    # Zeile der LETZTEN Kerze des Musters -- erst mit ihrem Schluss ist er bekannt.
+    # Alle anderen Zeilen: NaN = "kein Swing".
+    bars = bars.copy()
+    direction = np.sign(bars["close"] - bars["open"])  # +1 Up, -1 Down, 0 Doji
+
+    # Jede Nicht-Doji-Kerze beginnt eine Gruppe, Dojis haengen an der Gruppe davor.
+    group = (direction != 0).cumsum()
+    grouped = bars.groupby(group)
+    per_group = pd.DataFrame({
+        "direction": direction.groupby(group).first(),  # Richtung der Kerze, die die Gruppe beginnt
+        "high": grouped["high"].max(),
+        "low": grouped["low"].min(),
+        "cvd_high": grouped["cvd_high"].max(),
+        "cvd_low": grouped["cvd_low"].min(),
+        "day": grouped["timestamp"].first().dt.floor("D"),
+    })
+
+    # Jede Zeile bekommt die Werte der VORIGEN Gruppe. Die ist abgeschlossen, denn sie
+    # endet genau dort, wo die aktuelle Kerze beginnt. NICHT die eigene Gruppe nehmen:
+    # deren spaetere Dojis liegen noch in der Zukunft (Lookahead).
+    prev = per_group.reindex(group - 1)
+    prev.index = bars.index
+
+    is_high = (prev["direction"] == 1) & (direction == -1)
+    is_low = (prev["direction"] == -1) & (direction == 1)
+    # Muster ueber den CVD-Reset hinweg: Preis-Level gilt, CVD-Level nicht vergleichbar.
+    same_cvd_day = prev["day"] == bars["timestamp"].dt.floor("D")
+
+    bars["swing_high"] = np.maximum(prev["high"], bars["high"]).where(is_high)
+    bars["swing_low"] = np.minimum(prev["low"], bars["low"]).where(is_low)
+    bars["swing_high_cvd"] = np.maximum(prev["cvd_high"], bars["cvd_high"]).where(is_high & same_cvd_day)
+    bars["swing_low_cvd"] = np.minimum(prev["cvd_low"], bars["cvd_low"]).where(is_low & same_cvd_day)
+    return bars
+
+
+def add_trend(bars: pd.DataFrame) -> pd.DataFrame:
+    # Fuer den 5m-DataFrame nach add_swings. Break of Structure (BOS): Kerze SCHLIESST
+    # ueber dem letzten Swing-High (+1) bzw. unter dem letzten Swing-Low (-1).
+    # trend = Richtung des letzten BOS; NaN bis zum ersten BOS im Datensatz.
+    bars = bars.copy()
+    # ffill hier ABSICHTLICH: "letztes bekanntes Level" = Level weitertragen.
+    # shift(1): nur Swings aus FRUEHEREN Kerzen -- gebrochen wird das Level, das galt,
+    # waehrend die Kerze entstand. Einen selbst bestaetigten Swing kann sie nie brechen.
+    last_high = bars["swing_high"].ffill().shift(1)
+    last_low = bars["swing_low"].ffill().shift(1)
+    breaks_up = bars["close"] > last_high
+    breaks_down = bars["close"] < last_low
+    if (breaks_up & breaks_down).any():
+        bad = bars.loc[breaks_up & breaks_down, "timestamp"].iloc[0]
+        raise ValueError(f"5m-Kerze {bad} bricht Swing-High UND Swing-Low gleichzeitig")
+
+    bars["bos"] = np.select([breaks_up, breaks_down], [1, -1], default=np.nan)
+    bars["trend"] = bars["bos"].ffill()
+    return bars

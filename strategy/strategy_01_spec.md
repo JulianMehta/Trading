@@ -33,14 +33,26 @@ absorbiert, der Trend setzt sich wahrscheinlich fort.
 - Swing-High: Up-Kerze (close > open), direkt gefolgt von Down-Kerze (close < open).
   Level = höheres `high` der beiden.
 - Swing-Low: Down-Kerze, direkt gefolgt von Up-Kerze. Level = tieferes `low` der beiden.
-- Doji (close == open) ist weder Up noch Down → bildet kein Muster.
-- Bestätigt (= bekannt) ab dem Schluss der ZWEITEN Kerze. Kein Lookahead nach rechts.
-- CVD-Level eines Swings: Swing-Low → tiefstes CVD-Tief der beiden Kerzen;
-  Swing-High → höchstes CVD-Hoch der beiden Kerzen (exakte Wicks, s. Daten).
+- Doji (close == open) ist weder Up noch Down und wird beim Muster ÜBERSPRUNGEN:
+  Up, Doji(s), Down = Swing-High; Down, Doji(s), Up = Swing-Low. Die Dojis dazwischen
+  zählen beim Level mit (höchstes high / tiefstes low über ALLE Kerzen des Musters).
+  (Entscheidung 2026-09-25)
+- Bestätigt (= bekannt) ab dem Schluss der LETZTEN Kerze des Musters. Kein Lookahead.
+- CVD-Level eines Swings: Swing-Low → tiefstes CVD-Tief aller Kerzen des Musters;
+  Swing-High → höchstes CVD-Hoch (exakte Wicks, s. Daten). Liegt das Muster über dem
+  CVD-Reset (00:00 UTC), ist der CVD-Level NaN (Werte nicht vergleichbar).
+- Überlappende Swings sind gültig (Down, Up, Down → Swing-Low UND Swing-High).
+- Kein Extrem-Kriterium: jedes Muster ist ein Swing (gemessen: ~46 % der 1m-, ~51 % der
+  5m-Kerzen = jeder Richtungswechsel), relevant ist ohnehin nur der jeweils letzte.
+  Swing-Highs und -Lows wechseln sich zwangsläufig ab.
 
 ## Trend (5m, Break of Structure)
 - 5m-Kerze SCHLIESST über dem letzten Swing-High → Trend "up".
 - 5m-Kerze SCHLIESST unter dem letzten Swing-Low → Trend "down".
+- "Letzter Swing" = zuletzt bekannt, BEVOR die brechende Kerze begann. Irgendeine Kerze,
+  die darüber/darunter schließt, reicht — sie muss kein neues Hoch/Tief oder eigenen
+  Swing bilden. Ein Swing, den die Kerze selbst bestätigt, zählt erst für die folgenden
+  Kerzen (Entscheidung 2026-09-25).
 - Läuft durchgehend über den ganzen Datensatz; Trend um 9:30 = Ergebnis des letzten
   BOS davor. Vor dem ersten BOS im Datensatz: Trend unbekannt → keine Trades.
 
@@ -101,8 +113,9 @@ Nach jeder 1-min-Bar (Uptrend; Downtrend gespiegelt):
 - [x] processor: NY-Zeit — add_ny_time() → Spalte time_ny, 2026-09-25
 - [x] processor: 5m-Bars, lookahead-sicher auf 1m gelegt — resample_5m() + attach_5m()
       (merge_asof, Präfix m5_), 2026-09-25
-- [ ] processor: Swings 1m + 5m (inkl. CVD-Level)
-- [ ] processor: BOS + Trend (5m)
+- [x] processor: Swings 1m + 5m (inkl. CVD-Level) — add_swings(), 2026-09-25
+- [x] processor: BOS + Trend (5m) — add_trend() (Spalten bos, trend), 2026-09-25.
+      Gemessen Jul+Aug: ~28 Trendwechsel/Tag; Warm-up nach 4 5m-Kerzen eingeschwungen.
 - [ ] strategy_01: Zustandsmaschine (beobachten → Absorption → warten → Entry / Invalidierung)
 - [ ] Schritt 6: Orders + Ausführung mit Stop/Ziel intrabar, Position, 16:30-Schluss
 
