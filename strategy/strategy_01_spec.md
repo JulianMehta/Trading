@@ -125,6 +125,8 @@ Nach jeder 1-min-Bar (Uptrend; Downtrend gespiegelt):
       strategy breaks_out() (ersetzt closes_beyond). Mo–Fr Jul+Aug: 80 Absorptionen,
       43 Entries (35 wie vorher, 8 weggefallen, 8 neu), 37 verworfen.
 - [ ] Schritt 6: Orders + Ausführung mit Stop/Ziel intrabar, Position, 16:30-Schluss
+      (6a settings + 6b Order/Fill mit Slippage und Gebühr erledigt 2026-09-26;
+      Teilschritte 6c–6f siehe CLAUDE.md)
       - Die Strategie muss erfahren, dass die Engine die Position per Stop/Ziel geschlossen
         hat (sonst bleibt sie in IN_TRADE und meldet weiter LONG → Wieder-Einstieg!).
         → Vertrag erweitern, z.B. aktuelle Position an generate_signal übergeben.
@@ -162,5 +164,11 @@ Nach jeder 1-min-Bar (Uptrend; Downtrend gespiegelt):
   ohne offenen US-Markt keine Bedeutung als Zeitfenster; konsistent mit NQ/ES später.
 - Folge: ~21 Trades/Monat → für 300+ OOS-Trades ~14 Monate Daten nötig.
 
-## Noch offen
-- Slippage-Wert → klären beim Bau von execution.py / config/settings.py (Schritt 6).
+## Ausführung (Entscheidungen 2026-09-26, Werte in config/settings.py)
+- Gebühr 0,10 % vom Handelswert pro Seite (Binance Spot Taker), EIN Satz für alle
+  Orders (auch Take-Profit). Parameter → Futures (0,05 %) als Variante rechenbar.
+  Achtung: Median-Stop ~0,139 % → Gebühren hin+zurück ≈ 1,4 R.
+- Slippage 10 Ticks (0,10 USD) pro Market-/Stop-Order, immer gegen uns.
+- Positionsgröße fix 1 BTC, Startkapital 100.000 USD. Trade-Log zusätzlich in R.
+- Take-Profit vom ECHTEN Fill-Preis: Strategie liefert Stop + Faktor 1,3, die Engine
+  rechnet das Ziel nach dem Fill (Ziel = Fill ± 1,3 × |Fill − Stop|).

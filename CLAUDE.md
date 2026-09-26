@@ -138,7 +138,15 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
 4. [x] processor.py: erstes Feature (CVD)
 5. [x] base.py + strategy_01.py + Column-Contract-Validierung (gebaut + getestet
        2026-09-25; gemeinsam durchgegangen + verstanden 2026-09-26)
-6. orders.py + execution.py + position.py
+6. [~] orders.py + execution.py + position.py — in Teilschritten:
+       [x] 6a config/settings.py (2026-09-26)
+       [x] 6b orders.py (Order, make_order) + execution.py (Fill, fill_at_open), Engine
+           darauf umgestellt (2026-09-26)
+       [ ] 6c position.py: Klasse Position (Einstiegspreis, P&L, Konto, Trade-Log in R)
+       [ ] 6d Stop/Ziel innerhalb der Bar (execution.py; beide berührt → Stop zuerst)
+       [ ] 6e Vertrag: generate_signal(bar, position) → Signal (Ziel, Stop, Faktor 1,3);
+           Strategy01: Stop aus 5m-Kerze der Absorption, Ausstieg per Stop/Ziel erkennen
+       [ ] 6f Gesamtlauf Jul+Aug, Trade-Log auf Plausibilität prüfen
 7. analytics/
 8. Optimierung: erst Out-of-Sample (train/test), später Walk-forward
 
@@ -195,10 +203,16 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
   add_trend() (bos, trend). Täglicher CVD reicht (Levels nur aus der Session).
   2026-09-26: add_prev_close() (Entry nur bei FRISCHEM 1m-Durchbruch, Annahme 4) und
   Strategy01(trade_weekends=False) → nur Mo–Fr. Annahmen 1–6 in der Spec bestätigt.
-- Engine = Funktion run_backtest(bars, strategy). Zwei Phasen pro Bar: (1) pending_target
-  aus der VORIGEN Bar zum open füllen, (2) dann strategy.generate_signal auf die fertige
-  Bar; nur Abweichung Ziel ≠ Ist wird zur Order. Das Lookahead-Verbot steckt in dieser
-  Reihenfolge. itertuples (ganzer Backtest Jul+Aug ~0,2 s). Fill vorläufig = open ohne
-  Slippage, Ausstieg nur 16:29-Zwangsschluss → Schritt 6: execution.py (Stop/Ziel).
+- Engine = Funktion run_backtest(bars, strategy, settings). Zwei Phasen pro Bar: (1) die
+  pending_order aus der VORIGEN Bar per fill_at_open zum open füllen (Slippage gegen uns,
+  Gebühr), Bestand in BTC aus dem FILL nachführen; (2) dann strategy.generate_signal auf
+  die fertige Bar; make_order macht aus Ziel − Ist die Order (None, wenn schon am Ziel).
+  Das Lookahead-Verbot steckt in dieser Reihenfolge. itertuples (Jul+Aug ~0,2 s).
+  Ausstieg bisher nur 16:29-Zwangsschluss → Stop/Ziel kommt mit 6d/6e.
+- Schritt 6a/6b (2026-09-26): Settings = @dataclass(frozen=True) (100.000 USD, 1 BTC fix,
+  Tick 0,01, Slippage 10 Ticks, Gebühr 0,10 % Spot). Getestet (Scratchpad): 26 Tests inkl.
+  neue vs. alte Engine (gleiche Fills/Zeiten, Preis genau ±0,10) + 3 Mutationen.
+  Test-Falle: np.isclose hat relative Toleranz (~0,60 USD bei 60.000) → für Preise
+  STRENG vergleichen (abs(a − b) < 1e-6), sonst fällt ein Slippage-Fehler nicht auf.
 - Lookahead-Test: close(i) == open(i+1) bei ~50 % der BTC-Bars → Preis allein beweist
   nichts; Test an Bar mit close ≠ nächstem open bzw. über den Zeitstempel prüfen.

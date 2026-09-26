@@ -5,6 +5,7 @@ Aufruf aus dem Projekt-Root:  python main.py
 
 import pandas as pd
 
+from config.settings import Settings
 from data.loader import load_bars
 from data.processor import (add_cvd_wicks, add_ny_time, add_prev_close, add_swings,
                             add_trend, attach_5m, resample_5m)
@@ -31,10 +32,12 @@ def build_features(bars: pd.DataFrame) -> pd.DataFrame:
 
 if __name__ == "__main__":
     bars = build_features(load_bars(SYMBOL, MONTHS))
-    strategy = Strategy01()
-    fills = run_backtest(bars, strategy)
+    strategy = Strategy01()  # fuer JEDEN Lauf ein neues Objekt: es behaelt seinen Zustand
+    settings = Settings()
+    fills = run_backtest(bars, strategy, settings)
 
     events = pd.DataFrame(strategy.events)
-    print(f"{len(bars):,} Bars durchlaufen, {len(fills)} Fills.")
+    fees = sum(fill.fee for fill in fills)
+    print(f"{len(bars):,} Bars durchlaufen, {len(fills)} Fills, Gebuehren {fees:,.2f} USD.")
     if not events.empty:
         print(events["event"].value_counts().to_string())
