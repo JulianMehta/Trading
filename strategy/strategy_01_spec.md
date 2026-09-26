@@ -119,6 +119,11 @@ Nach jeder 1-min-Bar (Uptrend; Downtrend gespiegelt):
 - [x] strategy_01: Zustandsmaschine (beobachten → Absorption → warten → Entry / Invalidierung)
       — Strategy01 (OBSERVE/WAIT/IN_TRADE), 2026-09-25. Ausstieg vorerst NUR per
       16:29-Zwangsschluss. Jul+Aug: 101 Absorptionen, 61 Entries, 40 verworfen.
+- [x] Wochenende: trade_weekends-Parameter (Default False) — 2026-09-26. Getestet:
+      True == alter Code, Default = keine Wochenend-Events + Wochentage unverändert.
+- [x] Annahme 4: frischer Durchbruch beim Entry — 2026-09-26. processor add_prev_close(),
+      strategy breaks_out() (ersetzt closes_beyond). Mo–Fr Jul+Aug: 80 Absorptionen,
+      43 Entries (35 wie vorher, 8 weggefallen, 8 neu), 37 verworfen.
 - [ ] Schritt 6: Orders + Ausführung mit Stop/Ziel intrabar, Position, 16:30-Schluss
       - Die Strategie muss erfahren, dass die Engine die Position per Stop/Ziel geschlossen
         hat (sonst bleibt sie in IN_TRADE und meldet weiter LONG → Wieder-Einstieg!).
@@ -131,7 +136,7 @@ Nach jeder 1-min-Bar (Uptrend; Downtrend gespiegelt):
   (es wird nicht auf einen neuen 1m-BOS ab 9:30 gewartet).
 - Nach einem Trade darf dasselbe 5m-Level KEIN weiteres Setup auslösen (Level verbraucht).
 
-## Annahmen beim Bau der Zustandsmaschine (2026-09-25) — BITTE BESTÄTIGEN
+## Annahmen beim Bau der Zustandsmaschine (2026-09-25) — BESTÄTIGT 2026-09-26
 1. "Session-Swing" = die ERSTE Kerze des Swing-Musters liegt ab 9:30 NY desselben Tages
    (Muster 9:25+9:30 zählt nicht). Dafür liefert add_swings die Spalte swing_start.
 2. Verbrauch durch den Preis wird IMMER mitgeführt, auch wenn das Level gerade nicht
@@ -139,12 +144,23 @@ Nach jeder 1-min-Bar (Uptrend; Downtrend gespiegelt):
 3. Ein Level löst höchstens EIN Setup aus — auch nach einer Invalidierung, nicht nur
    nach einem Trade.
 4. Die Entry-Prüfung beginnt mit der Bar NACH der Absorption-Bar. Referenz = letztes
-   1m-Swing, das bei der Erkennung bekannt ist.
+   1m-Swing, das bei der Erkennung bekannt ist — auch eines, das die Absorption-Bar
+   selbst bestätigt (Jul+Aug: 30 von 101 Absorptionen).
+   ERGÄNZT 2026-09-26: Der Entry verlangt einen FRISCHEN Durchbruch — ein Schluss
+   jenseits der Referenz zählt nur, wenn der vorige Schluss noch diesseits lag.
+   Grund: bei 10 von 101 Absorptionen lag der Schluss schon jenseits, alle 10 wurden
+   im Median nach 1 Minute zum Entry, ohne dass ein 1m-BOS stattfand.
 5. Invalidierung und Entry in derselben Bar → Invalidierung gewinnt (konservativ).
+   (Jul+Aug: 0 von 40 Verwerfungen betroffen.)
 6. "Weiter mit dem nächsten Swing" = mit dem nächsten NEU entstehenden Swing; ältere
    Swings werden nicht wieder aktiviert.
 
+## Wochenende (Entscheidung 2026-09-26)
+- Nur Mo–Fr (Wochentag in NY-Zeit). Parameter Strategy01(trade_weekends=False).
+  Sa/So startet keine Session; Buchführung (1m-Swings, Trend) läuft trotzdem durch.
+- Grund: NY-Session am Wochenende hat ~1/3 Volumen und ~1/3 Spanne (Median/Minute),
+  ohne offenen US-Markt keine Bedeutung als Zeitfenster; konsistent mit NQ/ES später.
+- Folge: ~21 Trades/Monat → für 300+ OOS-Trades ~14 Monate Daten nötig.
+
 ## Noch offen
 - Slippage-Wert → klären beim Bau von execution.py / config/settings.py (Schritt 6).
-- Wochenende: BTC handelt 24/7, die Strategie handelt derzeit auch Sa/So in der NY-
-  Session (Jul+Aug: 18 von 61 Entries). Gewollt, oder nur Mo–Fr (wie später NQ/ES)?

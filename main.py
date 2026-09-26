@@ -6,8 +6,8 @@ Aufruf aus dem Projekt-Root:  python main.py
 import pandas as pd
 
 from data.loader import load_bars
-from data.processor import (add_cvd_wicks, add_ny_time, add_swings, add_trend,
-                            attach_5m, resample_5m)
+from data.processor import (add_cvd_wicks, add_ny_time, add_prev_close, add_swings,
+                            add_trend, attach_5m, resample_5m)
 from engine.engine import run_backtest
 from strategy.strategy_01 import Strategy01
 
@@ -24,6 +24,7 @@ def build_features(bars: pd.DataFrame) -> pd.DataFrame:
     bars = add_cvd_wicks(bars)
     bars = add_ny_time(bars)
     bars = add_swings(bars)  # 1m-Swings: Entry-Referenz
+    bars = add_prev_close(bars)  # Entry nur bei FRISCHEM Durchbruch der Referenz
     bars_5m = add_trend(add_swings(resample_5m(bars)))
     return attach_5m(bars, bars_5m, M5_COLUMNS)
 

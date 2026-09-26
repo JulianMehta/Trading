@@ -136,8 +136,8 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
 2. [x] cleaner.py: raw-ZIP → processed-Trade-Parquet, daraus 1-min-Bar-Parquet
 3. [x] loader.py + engine-Grundgerüst: Parquet laden, row-by-row Loop
 4. [x] processor.py: erstes Feature (CVD)
-5. [~] base.py + strategy_01.py + Column-Contract-Validierung (gebaut + getestet
-       2026-09-25; gemeinsame Durchsicht/Verständnis steht noch aus → dann Haken)
+5. [x] base.py + strategy_01.py + Column-Contract-Validierung (gebaut + getestet
+       2026-09-25; gemeinsam durchgegangen + verstanden 2026-09-26)
 6. orders.py + execution.py + position.py
 7. analytics/
 8. Optimierung: erst Out-of-Sample (train/test), später Walk-forward
@@ -158,12 +158,9 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
 - VS Code: Interpreter muss auf `trading` stehen, sonst gelbe Import-Warnungen (Code läuft trotzdem).
 
 ## Für später (Walk-forward)
-- Erst auf 6–12 Monaten bauen/debuggen, dann Multi-Jahr.
-- min ~100 Trades pro OOS-Fenster, 300+ kombiniert; WFE als Overfitting-Check;
-  3:1–4:1 train:test; 2–4 Jahre Daten für mehrere Regimes.
+- Optimisation mechanism bauen
 
 ## Status
-- Alter Code bewusst gelöscht → Neuaufbau mit Verständnis. Datei-Gerüst steht.
 - Fertig und getestet: config/paths.py (Schritt 0), data_getter/getter.py (Schritt 1),
   data_getter/cleaner.py (Schritt 2). Alle anderen .py sind noch leer.
 - Conda-Env `trading` läuft (getestet mit `conda run -n trading`). requests + pyarrow
@@ -177,7 +174,7 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
     davon ab, ab welchem Monat geladen wird (getestet).
   - Feature-Regel: Wert in Bar i nur aus Bars ≤ i. Test dafür: Feature auf ersten N Bars
     == erste N Werte des Features auf allen Bars.
-- Schritt 5 gebaut + getestet (2026-09-25), Durchsicht mit User steht aus:
+- Schritt 5 gebaut + getestet (2026-09-25), Durchsicht mit User 2026-09-26 → abgehakt:
   engine.validate_columns (Column-Contract), run_backtest(bars, strategy),
   strategy/strategy_01.py (Zustandsmaschine OBSERVE/WAIT/IN_TRADE + Event-Log
   strategy.events), main.build_features() (verdrahtet die processor-Kette).
@@ -196,6 +193,8 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
   mit known_at = Start + 4 min), attach_5m() (merge_asof, Präfix m5_; einzige Stelle, an
   der 5m-Features auf 1m kommen), add_swings() (Dojis überbrückt, swing_start),
   add_trend() (bos, trend). Täglicher CVD reicht (Levels nur aus der Session).
+  2026-09-26: add_prev_close() (Entry nur bei FRISCHEM 1m-Durchbruch, Annahme 4) und
+  Strategy01(trade_weekends=False) → nur Mo–Fr. Annahmen 1–6 in der Spec bestätigt.
 - Engine = Funktion run_backtest(bars, strategy). Zwei Phasen pro Bar: (1) pending_target
   aus der VORIGEN Bar zum open füllen, (2) dann strategy.generate_signal auf die fertige
   Bar; nur Abweichung Ziel ≠ Ist wird zur Order. Das Lookahead-Verbot steckt in dieser

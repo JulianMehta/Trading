@@ -41,6 +41,15 @@ def add_cvd_wicks(bars: pd.DataFrame) -> pd.DataFrame:
     return bars
 
 
+def add_prev_close(bars: pd.DataFrame) -> pd.DataFrame:
+    bars = bars.copy()
+    # Schluss der VORIGEN Bar -> "war der Preis vorher noch diesseits?" (frischer Durchbruch).
+    # shift(1) schiebt die Werte eine Zeile nach UNTEN = Blick zurueck (erlaubt).
+    # shift(-1) wuerde die naechste Bar holen (Lookahead). Erste Bar: NaN (keine Vorgaengerin).
+    bars["prev_close"] = bars["close"].shift(1)
+    return bars
+
+
 def add_ny_time(bars: pd.DataFrame) -> pd.DataFrame:
     bars = bars.copy()
     # Neue Spalte statt timestamp zu ueberschreiben: add_cvd resettet am UTC-Tag von

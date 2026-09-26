@@ -7,7 +7,8 @@ fertig als Spalte aus data/processor.py (siehe required_columns).
 Drei Zustaende, beschrieben fuer den Uptrend (Downtrend gespiegelt):
   OBSERVE   beobachtet das letzte unverbrauchte 5m-Swing-Low der Session
   WAIT      Absorption erkannt (CVD unter dem CVD-Level, Preis NICHT unter dem Level)
-            -> wartet auf einen 1m-Schluss ueber dem festgehaltenen 1m-Swing-High
+            -> wartet auf einen FRISCHEN 1m-Schluss ueber dem festgehaltenen 1m-Swing-High
+               (vorige Bar schloss noch darunter)
   IN_TRADE  Position offen. Ausstieg vorerst nur per 16:29-Zwangsschluss;
             Stop/Ziel innerhalb der Bar kommen mit Schritt 6.
 """
@@ -51,21 +52,29 @@ def breaks_cvd(bar, level_cvd: float, direction: int) -> bool:
     return bar.cvd_low < level_cvd if direction == LONG else bar.cvd_high > level_cvd
 
 
-def closes_beyond(bar, ref: float, direction: int) -> bool:
-    # 1m-BOS in Trendrichtung: SCHLUSS ueber (Long) / unter (Short) der Referenz.
-    return bar.close > ref if direction == LONG else bar.close < ref
+def breaks_out(bar, ref: float, direction: int) -> bool:
+    # FRISCHER 1m-BOS in Trendrichtung: jetzt Schluss jenseits der Referenz, vorher noch
+    # diesseits. Nur "liegt jenseits" wuerde auch feuern, wenn der Ausbruch schon VOR der
+    # Absorption passiert war -- dann fiele die Bestaetigung still weg (Spec, Annahme 4).
+    # prev_close NaN (allererste Bar): Vergleich ist False -> kein Entry.
+    if direction == LONG:
+        return bar.close > ref and bar.prev_close <= ref
+    return bar.close < ref and bar.prev_close >= ref
 
 
 class Strategy01(Strategy):
     required_columns = [
-        "timestamp", "time_ny", "high", "low", "close", "cvd_high", "cvd_low",
+        "timestamp", "time_ny", "high", "low", "close", "prev_close", "cvd_high", "cvd_low",
         "swing_high", "swing_low",  # 1m-Swings: Entry-Referenz
         "m5_timestamp", "m5_trend",  # zuletzt FERTIGE 5m-Kerze (attach_5m)
         "m5_swing_high", "m5_swing_high_cvd",
         "m5_swing_low", "m5_swing_low_cvd", "m5_swing_start",
     ]
 
-    def __init__(self):
+    def __init__(self, trade_weekends: bool = False):
+        # Sa/So hat die NY-Session keine Bedeutung (kein US-Markt, ~1/3 des Volumens).
+        # Als Parameter, damit man es bewusst einschalten kann -- nicht per Code-Aenderung.
+        self.trade_weekends = trade_weekends
         self.state = OBSERVE
         self.session_start = None  # UTC-Zeit der heutigen 9:30-Bar; None = keine Session
         # Nach Richtung sortiert: levels[LONG] = letztes Session-5m-Swing-LOW (wird im
@@ -85,7 +94,11 @@ class Strategy01(Strategy):
 
     def generate_signal(self, bar) -> int:
         minute = bar.time_ny.hour * 60 + bar.time_ny.minute
-        if minute == SESSION_START:
+        # Am Wochenende startet einfach keine Session: session_start bleibt None, also
+        # wird unten nicht gehandelt. Die Buchfuehrung laeuft trotzdem weiter.
+        # dayofweek: Mo=0 ... Sa=5, So=6 -- in NY-Zeit, damit "Samstag" der NY-Samstag ist.
+        weekend = bar.time_ny.dayofweek >= 5
+        if minute == SESSION_START and (self.trade_weekends or not weekend):
             self._start_session(bar)
 
         # Diese zwei laufen in JEDER Bar, egal in welchem Zustand: auch waehrend eines
@@ -98,7 +111,7 @@ class Strategy01(Strategy):
             if self.session_start is not None:
                 self._end_session(bar)
             return FLAT
-        if self.session_start is None:  # Tag ohne 9:30-Bar (Datenluecke): nicht handeln
+        if self.session_start is None:  # Wochenende oder Tag ohne 9:30-Bar: nicht handeln
             return FLAT
 
         if self.state == OBSERVE:
@@ -182,7 +195,7 @@ class Strategy01(Strategy):
             self._cancel(bar, "verworfen: 5m-BOS gegen den Trend")
         elif breaks_price(bar, self.setup_level.price, self.direction):
             self._cancel(bar, "verworfen: Preis durch das Level")
-        elif closes_beyond(bar, self.entry_ref, self.direction):
+        elif breaks_out(bar, self.entry_ref, self.direction):
             self.state = IN_TRADE
             self._log(bar, "entry")
 
