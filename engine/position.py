@@ -3,8 +3,8 @@
 Die Engine reicht jeden Fill hierher. Ein Fill bei flacher Position ist ein Einstieg und
 wird nur gemerkt; der Fill, der die Position wieder schliesst, macht daraus einen Trade
 (eine Zeile im Trade-Log) und bucht dessen Netto-Ergebnis aufs Konto.
-Stand Schritt 6c: Ergebnisse in USD. R (Ergebnis / Risiko bis zum Stop) kommt mit 6e --
-vorher gibt es keinen Stop, durch dessen Abstand man teilen koennte.
+Seit 6e haelt die offene Position auch ihren Stop und ihr Ziel; die Engine prueft beide
+in jeder Bar (execution.fill_stop_or_target). R im Trade-Log folgt in 6e Teil 3.
 """
 
 from dataclasses import dataclass
@@ -41,11 +41,17 @@ class Position:
         self.entry_time = None
         self.entry_price = None
         self.entry_fee = 0.0  # gemerkt, abgebucht wird sie erst mit dem Trade
+        # Stop/Ziel der offenen Position; None = keine (dann prueft die Engine nichts).
+        self.stop = None
+        self.target = None
         self.trades: list[Trade] = []
 
-    def apply_fill(self, fill: Fill) -> None:
+    def apply_fill(self, fill: Fill, stop: float | None = None,
+                   reward_risk: float | None = None) -> None:
+        # stop/reward_risk zaehlen nur beim Einstieg (kommen aus der Order). Ein Fill, der
+        # schliesst (Zwangsschluss, Stop, Ziel), bringt keine mit.
         if self.qty == 0:
-            self._open(fill)
+            self._open(fill, stop, reward_risk)
             return
         direction = 1 if self.qty > 0 else -1
         # Schliessen = Gegenrichtung UND genau die offene Menge. Alles andere waere
@@ -56,11 +62,23 @@ class Position:
             raise ValueError(f"{fill} passt nicht zur offenen Position ({self.qty:+} BTC)")
         self._close(fill, direction)
 
-    def _open(self, fill: Fill) -> None:
+    def _open(self, fill: Fill, stop: float | None, reward_risk: float | None) -> None:
+        if (stop is None) != (reward_risk is None):
+            raise ValueError(f"Stop und Faktor nur zusammen: stop={stop}, reward_risk={reward_risk}")
+        # Der Stop muss auf der VERLUST-Seite liegen (Long: unter dem Einstieg). Sonst waere
+        # der "Stop" sofort ein Gewinn und das Ziel laege auf der falschen Seite -> laut
+        # abbrechen statt still Unsinn zu handeln.
+        if stop is not None and (fill.price - stop) * fill.side <= 0:
+            raise ValueError(f"Stop {stop} liegt nicht auf der Verlustseite des Einstiegs {fill.price}")
         self.qty = fill.side * fill.qty
         self.entry_time = fill.timestamp
         self.entry_price = fill.price
         self.entry_fee = fill.fee
+        self.stop = stop
+        if stop is not None:
+            # Vom ECHTEN Fill-Preis (inkl. Slippage) aus: Risiko = Abstand Fill -> Stop,
+            # Ziel = reward_risk x dieses Risiko in die andere Richtung.
+            self.target = fill.price + fill.side * reward_risk * abs(fill.price - stop)
 
     def _close(self, fill: Fill, direction: int) -> None:
         # qty traegt das Vorzeichen: Long (+1) verdient an steigenden, Short (-1) an
@@ -84,3 +102,5 @@ class Position:
         self.entry_time = None
         self.entry_price = None
         self.entry_fee = 0.0
+        self.stop = None
+        self.target = None

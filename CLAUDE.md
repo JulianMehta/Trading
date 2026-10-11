@@ -147,9 +147,13 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
        [x] 6d Stop/Ziel innerhalb der Bar (execution.py; beide berührt → Stop zuerst)
            — fill_stop_or_target gebaut + getestet + verstanden 2026-10-11.
            Noch NICHT in der Engine (braucht den Stop aus 6e).
-       [ ] 6e Vertrag: generate_signal(bar, position) → Signal (Ziel, Stop, Faktor 1,3);
-           Strategy01: Stop aus 5m-Kerze der Absorption, Ausstieg per Stop/Ziel erkennen;
-           R im Trade-Log (braucht den Stop)
+       [~] 6e in drei Teilen:
+           [x] 6e-1 Vertrag: Signal (Ziel-Richtung, Stop, Faktor) aus generate_signal(bar,
+                position); Engine Phase 1b = Stop/Ziel — gebaut + getestet + verstanden
+                2026-10-11
+           [ ] 6e-2 Strategy01: Stop aus 5m-Kerze der Absorption (Faktor 1,3); Ausstieg
+                erkennen (position.qty == 0 → OBSERVE) → mehrere Trades pro Tag
+           [ ] 6e-3 Trade-Log: R + Ausstiegsgrund (Stop/Ziel/Zwangsschluss)
        [ ] 6f Gesamtlauf Jul+Aug, Trade-Log auf Plausibilität prüfen
 7. analytics/
 8. Optimierung: erst Out-of-Sample (train/test), später Walk-forward
@@ -194,6 +198,7 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
   Jul+Aug inkl. Präfix-Test über die ganze Kette und Start-Monat-Unabhängigkeit.
   Offene Annahmen + Wochenend-Frage: strategy_01_spec.md ("BITTE BESTÄTIGEN").
   - Signal = ZIEL-Position: LONG=1, FLAT=0, SHORT=-1 (Konstanten in base.py). Short erlaubt.
+    Seit 6e-1 ist das Signal eine dataclass (base.Signal): target + bei Einstieg stop + reward_risk.
   - Parameter über __init__ (z.B. Strategy01(threshold=…)) → später Optimierung.
   - Strategie sieht nur die aktuelle Bar; Vergangenheit kommt als processor-Feature.
 - strategy_01 = Absorption (Trendfortsetzung, BOS/Swings auf 5m+1m, NY-Session).
@@ -207,12 +212,12 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
   add_trend() (bos, trend). Täglicher CVD reicht (Levels nur aus der Session).
   2026-09-26: add_prev_close() (Entry nur bei FRISCHEM 1m-Durchbruch, Annahme 4) und
   Strategy01(trade_weekends=False) → nur Mo–Fr. Annahmen 1–6 in der Spec bestätigt.
-- Engine = Funktion run_backtest(bars, strategy, settings). Zwei Phasen pro Bar: (1) die
+- Engine = Funktion run_backtest(bars, strategy, settings). Phasen pro Bar: (1) die
   pending_order aus der VORIGEN Bar per fill_at_open zum open füllen (Slippage gegen uns,
-  Gebühr), Bestand in BTC aus dem FILL nachführen; (2) dann strategy.generate_signal auf
-  die fertige Bar; make_order macht aus Ziel − Ist die Order (None, wenn schon am Ziel).
+  Gebühr), Position aus dem FILL nachführen; (1b, seit 6e-1) Stop/Ziel per
+  fill_stop_or_target; (2) dann strategy.generate_signal(bar, position) auf die fertige Bar; make_order macht aus Ziel − Ist die Order (None, wenn schon am Ziel).
   Das Lookahead-Verbot steckt in dieser Reihenfolge. itertuples (Jul+Aug ~0,2 s).
-  Ausstieg bisher nur 16:29-Zwangsschluss → Stop/Ziel kommt mit 6d/6e.
+  Strategy01 liefert noch keinen Stop → Ausstieg bis 6e-2 nur per 16:29-Zwangsschluss.
 - Schritt 6a/6b (2026-09-26): Settings = @dataclass(frozen=True) (100.000 USD, 1 BTC fix,
   Tick 0,01, Slippage 10 Ticks, Gebühr 0,10 % Spot). Getestet (Scratchpad): 26 Tests inkl.
   neue vs. alte Engine (gleiche Fills/Zeiten, Preis genau ±0,10) + 3 Mutationen.
@@ -233,3 +238,9 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
   gegen uns. Ziel: Preis muss DURCH, genau zum Ziel, keine Slippage. Gebühr zentral in
   make_fill (auch fill_at_open nutzt sie; Ergebnis main.py unverändert). Getestet: 14
   Unit-Tests + 6 Mutationen (Scratchpad).
+- Schritt 6e-1 (2026-10-11, verstanden + abgehakt): Signal reist als Order (stop, reward_risk) bis
+  zum Fill; Position._open prüft (Stop+Faktor nur zusammen, Stop auf Verlustseite, sonst
+  ValueError) und setzt Ziel = Fill ± Faktor × |Fill − Stop|. Engine Phase 1b nach Phase 1
+  (Stop greift schon in der Einstiegs-Bar; Ausstieg zum open hat Vorrang). Strategy01 nur
+  formal umgestellt (Signal(...), position ungenutzt) → Ergebnis Jul+Aug unverändert.
+  Getestet: 16 Engine-Tests mit Skript-Strategie auf künstlichen Bars + 6 Mutationen.

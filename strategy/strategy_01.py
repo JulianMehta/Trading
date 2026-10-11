@@ -17,7 +17,7 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-from strategy.base import FLAT, LONG, SHORT, Strategy
+from strategy.base import FLAT, LONG, SHORT, Signal, Strategy
 
 OBSERVE = "observe"
 WAIT = "wait"
@@ -92,7 +92,7 @@ class Strategy01(Strategy):
         # Jede Zustandsaenderung mit Grund -> nachvollziehbar, WARUM gehandelt wurde.
         self.events = []
 
-    def generate_signal(self, bar) -> int:
+    def generate_signal(self, bar, position) -> Signal:
         minute = bar.time_ny.hour * 60 + bar.time_ny.minute
         # Am Wochenende startet einfach keine Session: session_start bleibt None, also
         # wird unten nicht gehandelt. Die Buchfuehrung laeuft trotzdem weiter.
@@ -110,16 +110,16 @@ class Strategy01(Strategy):
         if minute >= CLOSE_BAR or minute < SESSION_START:
             if self.session_start is not None:
                 self._end_session(bar)
-            return FLAT
+            return Signal(FLAT)
         if self.session_start is None:  # Wochenende oder Tag ohne 9:30-Bar: nicht handeln
-            return FLAT
+            return Signal(FLAT)
 
         if self.state == OBSERVE:
             self._look_for_absorption(bar)
         elif self.state == WAIT:
             self._check_setup(bar)
         # Ziel-Position: im Trade die Trade-Richtung, sonst FLAT.
-        return self.direction if self.state == IN_TRADE else FLAT
+        return Signal(self.direction) if self.state == IN_TRADE else Signal(FLAT)
 
     # --- Session ------------------------------------------------------------
 
