@@ -34,10 +34,16 @@ if __name__ == "__main__":
     bars = build_features(load_bars(SYMBOL, MONTHS))
     strategy = Strategy01()  # fuer JEDEN Lauf ein neues Objekt: es behaelt seinen Zustand
     settings = Settings()
-    fills = run_backtest(bars, strategy, settings)
+    position = run_backtest(bars, strategy, settings)
+
+    trades = position.trades
+    gross = sum(t.gross_pnl for t in trades)
+    fees = sum(t.fees for t in trades)
+    winners = sum(t.net_pnl > 0 for t in trades)
+    print(f"{len(bars):,} Bars durchlaufen, {len(trades)} Trades, davon {winners} netto im Plus.")
+    print(f"Brutto {gross:+,.2f} USD - Gebuehren {fees:,.2f} USD = netto {gross - fees:+,.2f} USD.")
+    print(f"Konto: {settings.initial_capital:,.2f} -> {position.balance:,.2f} USD.")
 
     events = pd.DataFrame(strategy.events)
-    fees = sum(fill.fee for fill in fills)
-    print(f"{len(bars):,} Bars durchlaufen, {len(fills)} Fills, Gebuehren {fees:,.2f} USD.")
     if not events.empty:
         print(events["event"].value_counts().to_string())

@@ -142,10 +142,12 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
        [x] 6a config/settings.py (2026-09-26)
        [x] 6b orders.py (Order, make_order) + execution.py (Fill, fill_at_open), Engine
            darauf umgestellt (2026-09-26)
-       [ ] 6c position.py: Klasse Position (Einstiegspreis, P&L, Konto, Trade-Log in R)
+       [x] 6c position.py: Klasse Position (Einstiegspreis, P&L, Konto, Trade-Log in USD)
+           — gebaut + getestet + verstanden 2026-10-11. R → 6e.
        [ ] 6d Stop/Ziel innerhalb der Bar (execution.py; beide berührt → Stop zuerst)
        [ ] 6e Vertrag: generate_signal(bar, position) → Signal (Ziel, Stop, Faktor 1,3);
-           Strategy01: Stop aus 5m-Kerze der Absorption, Ausstieg per Stop/Ziel erkennen
+           Strategy01: Stop aus 5m-Kerze der Absorption, Ausstieg per Stop/Ziel erkennen;
+           R im Trade-Log (braucht den Stop)
        [ ] 6f Gesamtlauf Jul+Aug, Trade-Log auf Plausibilität prüfen
 7. analytics/
 8. Optimierung: erst Out-of-Sample (train/test), später Walk-forward
@@ -216,3 +218,11 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
   STRENG vergleichen (abs(a − b) < 1e-6), sonst fällt ein Slippage-Fehler nicht auf.
 - Lookahead-Test: close(i) == open(i+1) bei ~50 % der BTC-Bars → Preis allein beweist
   nichts; Test an Bar mit close ≠ nächstem open bzw. über den Zeitstempel prüfen.
+- Schritt 6c (2026-10-11, verstanden + abgehakt): engine/position.py = Trade (@dataclass) +
+  Position (qty mit Vorzeichen, Einstieg gemerkt; balance ändert sich NUR beim Schließen
+  → balance = Start + Σ net_pnl). Aufstocken/Umdrehen → ValueError (Strategy01 tut das nie).
+  run_backtest gibt jetzt die Position zurück (statt Fill-Liste). Getestet (Scratchpad):
+  17 Unit-Tests + 4 Mutationen, alt vs. neu Jul+Aug (86 Fills = 43 Trades, Preise streng
+  gleich), 1 Trade von Hand nachgerechnet.
+  Ergebnis Jul+Aug (nur Zwangsschluss, noch kein Stop/Ziel): brutto −1.770, Gebühren
+  5.723, netto −7.494 USD; 16 von 43 Trades netto im Plus.

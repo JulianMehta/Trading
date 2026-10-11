@@ -138,6 +138,16 @@ Nach jeder 1-min-Bar (Uptrend; Downtrend gespiegelt):
   (es wird nicht auf einen neuen 1m-BOS ab 9:30 gewartet).
 - Nach einem Trade darf dasselbe 5m-Level KEIN weiteres Setup auslösen (Level verbraucht).
 
+## Code-Abgleich (2026-10-11) — so gewollt, vom User bestätigt
+Code gegen Spec Punkt für Punkt geprüft: stimmt überein. Drei Folgen, gemessen Jul+Aug:
+- Keine Nähe-Bedingung: bei der Absorption liegt der Preis (Wick) im Median 95 USD vom
+  Level entfernt (≈ eine 5m-Kerze in der Session, ~99 USD), ein Viertel < 51 USD.
+- Kein "frischer" CVD-Bruch nötig: lag der CVD schon jenseits des CVD-Levels, während der
+  Trend andersherum war, feuert die Absorption in der ersten Minute des neuen Trends
+  (12 von 80 Absorptionen, davon 7 Entries).
+- Bis Schritt 6e höchstens 1 Trade/Tag (IN_TRADE bis 16:29): 43 Entries an 44
+  Handelstagen. "~21 Trades/Monat" (s. Wochenende) gilt nur für diesen Stand.
+
 ## Annahmen beim Bau der Zustandsmaschine (2026-09-25) — BESTÄTIGT 2026-09-26
 1. "Session-Swing" = die ERSTE Kerze des Swing-Musters liegt ab 9:30 NY desselben Tages
    (Muster 9:25+9:30 zählt nicht). Dafür liefert add_swings die Spalte swing_start.
