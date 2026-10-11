@@ -7,8 +7,8 @@ import pandas as pd
 
 from config.settings import Settings
 from data.loader import load_bars
-from data.processor import (add_cvd_wicks, add_ny_time, add_prev_close, add_swings,
-                            add_trend, attach_5m, resample_5m)
+from data.processor import (add_5m_so_far, add_cvd_wicks, add_ny_time, add_prev_close,
+                            add_swings, add_trend, attach_5m, resample_5m)
 from engine.engine import run_backtest
 from strategy.strategy_01 import Strategy01
 
@@ -26,14 +26,17 @@ def build_features(bars: pd.DataFrame) -> pd.DataFrame:
     bars = add_ny_time(bars)
     bars = add_swings(bars)  # 1m-Swings: Entry-Referenz
     bars = add_prev_close(bars)  # Entry nur bei FRISCHEM Durchbruch der Referenz
+    bars = add_5m_so_far(bars)  # Stop: Extrem der 5m-Kerze der Absorption bis zum Entry
     bars_5m = add_trend(add_swings(resample_5m(bars)))
     return attach_5m(bars, bars_5m, M5_COLUMNS)
 
 
 if __name__ == "__main__":
     bars = build_features(load_bars(SYMBOL, MONTHS))
-    strategy = Strategy01()  # fuer JEDEN Lauf ein neues Objekt: es behaelt seinen Zustand
     settings = Settings()
+    # Fuer JEDEN Lauf ein neues Objekt: es behaelt seinen Zustand. tick_size aus den
+    # Settings, damit Stop-Abstand und Engine dasselbe Instrument meinen.
+    strategy = Strategy01(tick_size=settings.tick_size)
     position = run_backtest(bars, strategy, settings)
 
     trades = position.trades

@@ -50,6 +50,18 @@ def add_prev_close(bars: pd.DataFrame) -> pd.DataFrame:
     return bars
 
 
+def add_5m_so_far(bars: pd.DataFrame) -> pd.DataFrame:
+    bars = bars.copy()
+    # Tief/Hoch der LAUFENDEN 5m-Kerze, nur bis EINSCHLIESSLICH dieser 1m-Bar. Anders als
+    # attach_5m (nur fertige Kerzen) ist das die halbe Kerze "so weit bekannt" -- fuer den
+    # Stop von strategy_01, falls der Entry noch in der Kerze der Absorption liegt.
+    # cummin/cummax laufen nur vorwaerts durch die Gruppe -> kein Blick in die Zukunft.
+    bucket = bars["timestamp"].dt.floor("5min")
+    bars["low_5m_so_far"] = bars.groupby(bucket)["low"].cummin()
+    bars["high_5m_so_far"] = bars.groupby(bucket)["high"].cummax()
+    return bars
+
+
 def add_ny_time(bars: pd.DataFrame) -> pd.DataFrame:
     bars = bars.copy()
     # Neue Spalte statt timestamp zu ueberschreiben: add_cvd resettet am UTC-Tag von

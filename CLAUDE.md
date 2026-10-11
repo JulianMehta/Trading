@@ -151,8 +151,9 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
            [x] 6e-1 Vertrag: Signal (Ziel-Richtung, Stop, Faktor) aus generate_signal(bar,
                 position); Engine Phase 1b = Stop/Ziel — gebaut + getestet + verstanden
                 2026-10-11
-           [ ] 6e-2 Strategy01: Stop aus 5m-Kerze der Absorption (Faktor 1,3); Ausstieg
+           [x] 6e-2 Strategy01: Stop aus 5m-Kerze der Absorption (Faktor 1,3); Ausstieg
                 erkennen (position.qty == 0 → OBSERVE) → mehrere Trades pro Tag
+                — gebaut + getestet + verstanden 2026-10-11
            [ ] 6e-3 Trade-Log: R + Ausstiegsgrund (Stop/Ziel/Zwangsschluss)
        [ ] 6f Gesamtlauf Jul+Aug, Trade-Log auf Plausibilität prüfen
 7. analytics/
@@ -217,7 +218,7 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
   Gebühr), Position aus dem FILL nachführen; (1b, seit 6e-1) Stop/Ziel per
   fill_stop_or_target; (2) dann strategy.generate_signal(bar, position) auf die fertige Bar; make_order macht aus Ziel − Ist die Order (None, wenn schon am Ziel).
   Das Lookahead-Verbot steckt in dieser Reihenfolge. itertuples (Jul+Aug ~0,2 s).
-  Strategy01 liefert noch keinen Stop → Ausstieg bis 6e-2 nur per 16:29-Zwangsschluss.
+  Seit 6e-2 liefert Strategy01 Stop + Faktor 1,3 → Ausstieg per Stop/Ziel, sonst 16:29.
 - Schritt 6a/6b (2026-09-26): Settings = @dataclass(frozen=True) (100.000 USD, 1 BTC fix,
   Tick 0,01, Slippage 10 Ticks, Gebühr 0,10 % Spot). Getestet (Scratchpad): 26 Tests inkl.
   neue vs. alte Engine (gleiche Fills/Zeiten, Preis genau ±0,10) + 3 Mutationen.
@@ -244,3 +245,13 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
   (Stop greift schon in der Einstiegs-Bar; Ausstieg zum open hat Vorrang). Strategy01 nur
   formal umgestellt (Signal(...), position ungenutzt) → Ergebnis Jul+Aug unverändert.
   Getestet: 16 Engine-Tests mit Skript-Strategie auf künstlichen Bars + 6 Mutationen.
+- Schritt 6e-2 (2026-10-11, verstanden + abgehakt): processor add_5m_so_far (low/high_5m_so_far =
+  cummin/cummax in der laufenden 5m-Kerze). Strategy01(tick_size, reward_risk=1.3,
+  trade_weekends=False) — tick_size ohne Default, main gibt settings.tick_size. Stop =
+  Extrem der Absorptions-5m-Kerze bis Entry-Minute ∓ 1 Tick; Stop jenseits des Schlusskurses
+  → "verworfen: Stop jenseits des Einstiegs" (vom User bestätigt). Ausstiegs-Prüfung
+  (IN_TRADE + qty 0) ganz OBEN in generate_signal, vor dem Session-Ende.
+  Ergebnis Jul+Aug: 114 Trades (48 Ziel, 60 Stop, 6 Zwangsschluss), max 6/Tag; Trefferquote
+  44,4 % ≈ Break-even brutto (43,5 %); brutto −409, Gebühren 15.231, netto −15.640 USD.
+  Getestet: jeder Trade unabhängig nachgerechnet (Stop, Ziel, erster Treffer), Event- vs.
+  Trade-Log, Präfix-Test ganze Kette, gezielter 16:29-Test, 6 Mutationen.

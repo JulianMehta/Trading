@@ -91,6 +91,12 @@ Nach jeder 1-min-Bar (Uptrend; Downtrend gespiegelt):
   erkannt wurde — so wie es beim Entry bekannt ist (Entry nach Ende der Kerze: ihr
   endgültiges Tief; Entry innerhalb derselben Kerze: ihr Tief bis zur Entry-Minute).
   Short gespiegelt (1 Tick über dem Hoch).
+- Liegt der Stop beim Entry-Signal NICHT jenseits des Schlusskurses (der Preis ist während
+  des Wartens schon über das Extrem der Kerze gelaufen), wird das Setup verworfen
+  ("verworfen: Stop jenseits des Einstiegs") — ein Stop auf der Gewinnseite ist unmöglich.
+  Beispiel: Short 09.07. 13:02 NY (Stop 62.739,67, Einstieg ~62.754). Jul+Aug: 1 Fall.
+  (Entscheidung 2026-10-11, vom User bestätigt. Verworfene strengere Alternative: schon
+  verwerfen, sobald der Preis während des Wartens das Extrem der Kerze überschreitet.)
 - Tick = 0,01 USD (BTCUSDT), als Parameter (NQ/ES später anders).
 - Take-Profit: 1,3 × Stop-Distanz vom Entry-Preis.
 - Nur 1 Trade gleichzeitig. Zwangsschluss 16:30 NY (s. Zeit).
@@ -134,9 +140,9 @@ Nach jeder 1-min-Bar (Uptrend; Downtrend gespiegelt):
       6c Position + 6d Stop/Ziel-Fill gebaut 2026-10-11; Teilschritte siehe CLAUDE.md)
       - Die Strategie muss erfahren, dass die Engine die Position per Stop/Ziel geschlossen
         hat (sonst bleibt sie in IN_TRADE und meldet weiter LONG → Wieder-Einstieg!).
-        → Vertrag erweitern, z.B. aktuelle Position an generate_signal übergeben.
+        → erledigt 6e-1/6e-2: generate_signal(bar, position), Ausstieg an position.qty == 0.
       - Stop braucht das laufende Tief/Hoch der 5m-Kerze, in der die Absorption lag, bis
-        zur Entry-Minute (Absorption-Zeitpunkt steht im Event-Log).
+        zur Entry-Minute → erledigt 6e-2: processor add_5m_so_far (low/high_5m_so_far).
 
 ## Geklärt (2026-09-25)
 - Absorption vor 9:30 erkannt und 1m-BOS ebenfalls vor 9:30 → Setup VERFÄLLT
@@ -183,6 +189,9 @@ Code gegen Spec Punkt für Punkt geprüft: stimmt überein. Drei Folgen, gemesse
 - Gebühr 0,10 % vom Handelswert pro Seite (Binance Spot Taker), EIN Satz für alle
   Orders (auch Take-Profit). Parameter → Futures (0,05 %) als Variante rechenbar.
   Achtung: Median-Stop ~0,139 % → Gebühren hin+zurück ≈ 1,4 R.
+  Gemessen mit echten Stops (6e-2, 114 Trades Jul+Aug): Median-Stop 92 USD, Gebühren
+  Median 129 USD ≈ 1,4 R. Ein Ziel-Treffer (+1,3 R brutto) ist erst ab ~97 USD
+  Stop-Abstand netto positiv (18 von 48 Ziel-Treffern).
 - Slippage 10 Ticks (0,10 USD) pro Market-/Stop-Order, immer gegen uns.
 - Positionsgröße fix 1 BTC, Startkapital 100.000 USD. Trade-Log zusätzlich in R.
 - Take-Profit vom ECHTEN Fill-Preis: Strategie liefert Stop + Faktor 1,3, die Engine

@@ -9,8 +9,10 @@ Drei Zustaende, beschrieben fuer den Uptrend (Downtrend gespiegelt):
   WAIT      Absorption erkannt (CVD unter dem CVD-Level, Preis NICHT unter dem Level)
             -> wartet auf einen FRISCHEN 1m-Schluss ueber dem festgehaltenen 1m-Swing-High
                (vorige Bar schloss noch darunter)
-  IN_TRADE  Position offen. Ausstieg vorerst nur per 16:29-Zwangsschluss;
-            Stop/Ziel innerhalb der Bar kommen mit Schritt 6.
+  IN_TRADE  Position offen. Stop (1 Tick jenseits des Extrems der 5m-Kerze der Absorption)
+            und Ziel (reward_risk x Stop-Abstand) fuehrt die ENGINE aus. Sieht die Strategie
+            danach position.qty == 0, ist der Trade vorbei -> OBSERVE (mehrere Trades pro
+            Tag moeglich). Sonst 16:29-Zwangsschluss.
 """
 
 from dataclasses import dataclass
@@ -65,13 +67,19 @@ def breaks_out(bar, ref: float, direction: int) -> bool:
 class Strategy01(Strategy):
     required_columns = [
         "timestamp", "time_ny", "high", "low", "close", "prev_close", "cvd_high", "cvd_low",
+        "low_5m_so_far", "high_5m_so_far",  # Stop: Extrem der 5m-Kerze der Absorption
         "swing_high", "swing_low",  # 1m-Swings: Entry-Referenz
         "m5_timestamp", "m5_trend",  # zuletzt FERTIGE 5m-Kerze (attach_5m)
         "m5_swing_high", "m5_swing_high_cvd",
         "m5_swing_low", "m5_swing_low_cvd", "m5_swing_start",
     ]
 
-    def __init__(self, trade_weekends: bool = False):
+    def __init__(self, tick_size: float, reward_risk: float = 1.3, trade_weekends: bool = False):
+        # tick_size OHNE Default: kommt aus den Settings (main.py) -- so kann der Stop-Abstand
+        # nie still von dem Instrument abweichen, das die Engine handelt.
+        self.tick_size = tick_size
+        # Ziel = reward_risk x Stop-Abstand; ausrechnen tut es die Engine vom echten Fill aus.
+        self.reward_risk = reward_risk
         # Sa/So hat die NY-Session keine Bedeutung (kein US-Markt, ~1/3 des Volumens).
         # Als Parameter, damit man es bewusst einschalten kann -- nicht per Code-Aenderung.
         self.trade_weekends = trade_weekends
@@ -89,10 +97,21 @@ class Strategy01(Strategy):
         self.direction = None
         self.setup_level = None
         self.entry_ref = None
+        self.absorption_bucket = None  # Start der 5m-Kerze, in der die Absorption lag
+        self.stop_extreme = None  # deren Tief (Long) / Hoch (Short), so weit bisher bekannt
+        self.stop = None  # Stop-Preis des laufenden Trades
         # Jede Zustandsaenderung mit Grund -> nachvollziehbar, WARUM gehandelt wurde.
         self.events = []
 
     def generate_signal(self, bar, position) -> Signal:
+        # ZUERST: hat die Engine den Trade per Stop/Ziel geschlossen? Steht vor dem
+        # Session-Ende, sonst wuerde ein Stop in der 16:29-Bar als Zwangsschluss geloggt.
+        # (In der Bar des Entry-Signals ist qty noch 0 -- da ist der Zustand aber erst
+        # NACH dieser Pruefung auf IN_TRADE gesprungen; gefuellt wird zum naechsten open.)
+        if self.state == IN_TRADE and position.qty == 0:
+            self._log(bar, "ausstieg (Stop/Ziel)")
+            self.state = OBSERVE
+
         minute = bar.time_ny.hour * 60 + bar.time_ny.minute
         # Am Wochenende startet einfach keine Session: session_start bleibt None, also
         # wird unten nicht gehandelt. Die Buchfuehrung laeuft trotzdem weiter.
@@ -118,8 +137,11 @@ class Strategy01(Strategy):
             self._look_for_absorption(bar)
         elif self.state == WAIT:
             self._check_setup(bar)
-        # Ziel-Position: im Trade die Trade-Richtung, sonst FLAT.
-        return Signal(self.direction) if self.state == IN_TRADE else Signal(FLAT)
+        # Ziel-Position: im Trade die Trade-Richtung (Stop + Faktor liest die Engine nur
+        # beim Einstieg, danach ignoriert sie sie), sonst FLAT.
+        if self.state == IN_TRADE:
+            return Signal(self.direction, self.stop, self.reward_risk)
+        return Signal(FLAT)
 
     # --- Session ------------------------------------------------------------
 
@@ -187,17 +209,34 @@ class Strategy01(Strategy):
             self.setup_level = level
             # Festhalten, NICHT verschieben: ein spaeteres 1m-Swing aendert die Referenz nicht.
             self.entry_ref = self.last_1m_swing[trend]
+            # Kerze der Absorption merken: ihr Extrem wird der Stop (bis zum Entry waechst es mit).
+            self.absorption_bucket = bar.timestamp.floor("5min")
+            self.stop_extreme = bar.low_5m_so_far if trend == LONG else bar.high_5m_so_far
+            self.stop = None
             self._log(bar, "absorption")
 
     def _check_setup(self, bar):
+        # Laeuft die 5m-Kerze der Absorption noch, waechst ihr Extrem mit -- der Stop ist
+        # "so wie beim Entry bekannt" (Spec). Ist sie vorbei, steht es fest.
+        if bar.timestamp.floor("5min") == self.absorption_bucket:
+            self.stop_extreme = bar.low_5m_so_far if self.direction == LONG else bar.high_5m_so_far
+
         # Reihenfolge = Vorrang: Invalidierungen vor dem Entry (konservativ).
         if bar.m5_trend != self.direction:
             self._cancel(bar, "verworfen: 5m-BOS gegen den Trend")
         elif breaks_price(bar, self.setup_level.price, self.direction):
             self._cancel(bar, "verworfen: Preis durch das Level")
         elif breaks_out(bar, self.entry_ref, self.direction):
-            self.state = IN_TRADE
-            self._log(bar, "entry")
+            # 1 Tick jenseits des Extrems: Long darunter, Short darueber.
+            stop = self.stop_extreme - self.direction * self.tick_size
+            if (bar.close - stop) * self.direction <= 0:
+                # Der Preis ist schon jenseits des Stops (z.B. Short ueber dem Hoch der
+                # Kerze) -- ein Stop auf der Gewinnseite ist unmoeglich -> kein Trade.
+                self._cancel(bar, "verworfen: Stop jenseits des Einstiegs")
+            else:
+                self.stop = stop
+                self.state = IN_TRADE
+                self._log(bar, "entry")
 
     def _cancel(self, bar, reason):
         # Danach normal weiter mit dem naechsten Swing (das Setup-Level ist verbraucht).
@@ -213,4 +252,5 @@ class Strategy01(Strategy):
             "level_cvd": self.setup_level.cvd,
             "level_start": self.setup_level.start,
             "entry_ref": self.entry_ref,
+            "stop": self.stop,
         })
