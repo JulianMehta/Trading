@@ -4,7 +4,9 @@ Hier sitzen die Kosten eines Trades: Slippage (schlechterer Preis) und Gebuehr.
 Zwei Arten zu fuellen:
 - fill_at_open: eine Order aus der VORIGEN Bar, zum open dieser Bar (Einstieg, Zwangsschluss).
 - fill_stop_or_target: Stop/Ziel liegen schon an der Boerse und werden INNERHALB der Bar
-  ausgeloest (aus high/low). Stand Schritt 6d: gebaut, in die Engine kommt es mit 6e.
+  ausgeloest (aus high/low).
+Jeder Fill traegt seinen Grund (reason) -- so steht im Trade-Log, WARUM ein Trade endete,
+ohne es spaeter aus dem Preis erraten zu muessen.
 """
 
 from dataclasses import dataclass
@@ -22,13 +24,16 @@ class Fill:
     qty: float               # BTC, immer positiv
     price: float             # tatsaechlicher Preis INKL. Slippage
     fee: float               # USD
+    # "signal" = Order aus einem Strategie-Signal, zum open gefuellt (Einstieg, Zwangsschluss)
+    # "stop" / "ziel" = innerhalb der Bar ausgeloest (fill_stop_or_target)
+    reason: str
 
 
-def make_fill(bar, side: int, qty: float, price: float, settings: Settings) -> Fill:
+def make_fill(bar, side: int, qty: float, price: float, settings: Settings, reason: str) -> Fill:
     # Gebuehr vom Handelswert (Preis x Menge), fuer JEDE Art von Fill derselbe Satz --
     # deshalb steht die Formel nur hier und nicht in jeder Fill-Funktion einzeln.
     fee = price * qty * settings.fee_rate
-    return Fill(timestamp=bar.timestamp, side=side, qty=qty, price=price, fee=fee)
+    return Fill(timestamp=bar.timestamp, side=side, qty=qty, price=price, fee=fee, reason=reason)
 
 
 def fill_at_open(order: Order, bar, settings: Settings) -> Fill:
@@ -38,7 +43,7 @@ def fill_at_open(order: Order, bar, settings: Settings) -> Fill:
     # billiger. Das Vorzeichen von side erledigt beide Faelle ohne if.
     slippage = settings.slippage_ticks * settings.tick_size
     price = bar.open + order.side * slippage
-    return make_fill(bar, order.side, order.qty, price, settings)
+    return make_fill(bar, order.side, order.qty, price, settings, "signal")
 
 
 def fill_stop_or_target(bar, qty: float, stop: float, target: float,
@@ -58,11 +63,11 @@ def fill_stop_or_target(bar, qty: float, stop: float, target: float,
         # Market-Order (side -1 -> billiger verkauft, +1 -> teurer gekauft).
         worst = min(stop, bar.open) if direction == 1 else max(stop, bar.open)
         price = worst + side * settings.slippage_ticks * settings.tick_size
-        return make_fill(bar, side, abs(qty), price, settings)
+        return make_fill(bar, side, abs(qty), price, settings, "stop")
 
     # Ziel = Limit-Order: keine Slippage, aber der Preis muss DURCH das Ziel (> statt >=).
     # Nur beruehrt kann heissen, dass bloss die Orders VOR uns in der Warteschlange dran waren.
     target_hit = bar.high > target if direction == 1 else bar.low < target
     if target_hit:
-        return make_fill(bar, side, abs(qty), target, settings)
+        return make_fill(bar, side, abs(qty), target, settings, "ziel")
     return None

@@ -46,6 +46,16 @@ if __name__ == "__main__":
     print(f"{len(bars):,} Bars durchlaufen, {len(trades)} Trades, davon {winners} netto im Plus.")
     print(f"Brutto {gross:+,.2f} USD - Gebuehren {fees:,.2f} USD = netto {gross - fees:+,.2f} USD.")
     print(f"Konto: {settings.initial_capital:,.2f} -> {position.balance:,.2f} USD.")
+    if trades:
+        reasons = pd.Series([t.exit_reason for t in trades]).value_counts()
+        print("Ausstiege: " + ", ".join(f"{reason} {n}" for reason, n in reasons.items()))
+        # Mittelwert in R = was ein Trade im Schnitt bringt, in Einheiten des eigenen Risikos.
+        # (Trades ohne Stop haben kein R -> nicht mitzaehlen.)
+        with_r = [t for t in trades if t.net_r is not None]
+        if with_r:
+            gross_r = sum(t.gross_r for t in with_r) / len(with_r)
+            net_r = sum(t.net_r for t in with_r) / len(with_r)
+            print(f"Im Schnitt pro Trade: brutto {gross_r:+.2f} R, netto {net_r:+.2f} R.")
 
     events = pd.DataFrame(strategy.events)
     if not events.empty:

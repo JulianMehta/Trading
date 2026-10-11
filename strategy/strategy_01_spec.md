@@ -137,7 +137,8 @@ Nach jeder 1-min-Bar (Uptrend; Downtrend gespiegelt):
       43 Entries (35 wie vorher, 8 weggefallen, 8 neu), 37 verworfen.
 - [ ] Schritt 6: Orders + Ausführung mit Stop/Ziel intrabar, Position, 16:30-Schluss
       (6a settings + 6b Order/Fill mit Slippage und Gebühr erledigt 2026-09-26;
-      6c Position + 6d Stop/Ziel-Fill gebaut 2026-10-11; Teilschritte siehe CLAUDE.md)
+      6c Position, 6d Stop/Ziel-Fill, 6e Stop/Ziel in der Strategie + R und Ausstiegsgrund
+      im Trade-Log gebaut 2026-10-11; Teilschritte siehe CLAUDE.md)
       - Die Strategie muss erfahren, dass die Engine die Position per Stop/Ziel geschlossen
         hat (sonst bleibt sie in IN_TRADE und meldet weiter LONG → Wieder-Einstieg!).
         → erledigt 6e-1/6e-2: generate_signal(bar, position), Ausstieg an position.qty == 0.

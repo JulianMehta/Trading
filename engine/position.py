@@ -3,8 +3,9 @@
 Die Engine reicht jeden Fill hierher. Ein Fill bei flacher Position ist ein Einstieg und
 wird nur gemerkt; der Fill, der die Position wieder schliesst, macht daraus einen Trade
 (eine Zeile im Trade-Log) und bucht dessen Netto-Ergebnis aufs Konto.
-Seit 6e haelt die offene Position auch ihren Stop und ihr Ziel; die Engine prueft beide
-in jeder Bar (execution.fill_stop_or_target). R im Trade-Log folgt in 6e Teil 3.
+Die offene Position haelt auch ihren Stop und ihr Ziel; die Engine prueft beide in jeder
+Bar (execution.fill_stop_or_target). Das Trade-Log zeigt zusaetzlich den Ausstiegsgrund
+und das Ergebnis in R (Vielfache des Risikos bis zum Stop).
 """
 
 from dataclasses import dataclass
@@ -27,6 +28,14 @@ class Trade:
     gross_pnl: float  # USD, nur die Preisbewegung
     fees: float       # USD, Einstieg + Ausstieg zusammen
     net_pnl: float    # USD, gross_pnl - fees = was auf dem Konto ankommt
+    exit_reason: str  # Grund des schliessenden Fills: "stop", "ziel" oder "signal"
+    stop: float | None    # wie beim Einstieg gesetzt; None = Trade ohne Stop
+    target: float | None
+    # R = Ergebnis / Risiko, Risiko = |Einstieg - Stop| x Menge (beim Einstieg festgelegt).
+    # Unabhaengig von der Positionsgroesse -- auch die Gebuehren in R bleiben gleich, wenn
+    # man spaeter anders dimensioniert. Ohne Stop kein Risiko -> None.
+    gross_r: float | None
+    net_r: float | None
 
 
 class Position:
@@ -85,6 +94,7 @@ class Position:
         # fallenden Preisen -- EINE Formel fuer beide Richtungen, kein if.
         gross_pnl = (fill.price - self.entry_price) * self.qty
         fees = self.entry_fee + fill.fee
+        risk = None if self.stop is None else abs(self.entry_price - self.stop) * abs(self.qty)
         self.trades.append(Trade(
             direction=direction,
             qty=abs(self.qty),
@@ -95,6 +105,11 @@ class Position:
             gross_pnl=gross_pnl,
             fees=fees,
             net_pnl=gross_pnl - fees,
+            exit_reason=fill.reason,
+            stop=self.stop,
+            target=self.target,
+            gross_r=None if risk is None else gross_pnl / risk,
+            net_r=None if risk is None else (gross_pnl - fees) / risk,
         ))
         self.balance += gross_pnl - fees
         # Zurueck auf flat: der naechste Fill ist wieder ein Einstieg.

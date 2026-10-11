@@ -147,14 +147,15 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
        [x] 6d Stop/Ziel innerhalb der Bar (execution.py; beide berührt → Stop zuerst)
            — fill_stop_or_target gebaut + getestet + verstanden 2026-10-11.
            Noch NICHT in der Engine (braucht den Stop aus 6e).
-       [~] 6e in drei Teilen:
+       [x] 6e in drei Teilen:
            [x] 6e-1 Vertrag: Signal (Ziel-Richtung, Stop, Faktor) aus generate_signal(bar,
                 position); Engine Phase 1b = Stop/Ziel — gebaut + getestet + verstanden
                 2026-10-11
            [x] 6e-2 Strategy01: Stop aus 5m-Kerze der Absorption (Faktor 1,3); Ausstieg
                 erkennen (position.qty == 0 → OBSERVE) → mehrere Trades pro Tag
                 — gebaut + getestet + verstanden 2026-10-11
-           [ ] 6e-3 Trade-Log: R + Ausstiegsgrund (Stop/Ziel/Zwangsschluss)
+           [x] 6e-3 Trade-Log: R + Ausstiegsgrund (Stop/Ziel/Zwangsschluss)
+                — gebaut + getestet + verstanden 2026-10-11
        [ ] 6f Gesamtlauf Jul+Aug, Trade-Log auf Plausibilität prüfen
 7. analytics/
 8. Optimierung: erst Out-of-Sample (train/test), später Walk-forward
@@ -255,3 +256,9 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
   44,4 % ≈ Break-even brutto (43,5 %); brutto −409, Gebühren 15.231, netto −15.640 USD.
   Getestet: jeder Trade unabhängig nachgerechnet (Stop, Ziel, erster Treffer), Event- vs.
   Trade-Log, Präfix-Test ganze Kette, gezielter 16:29-Test, 6 Mutationen.
+- Schritt 6e-3 (2026-10-11, verstanden + abgehakt): Fill.reason ("signal" = Order zum open,
+  "stop", "ziel"), gesetzt in execution.make_fill-Aufrufern. Trade + exit_reason, stop,
+  target, gross_r, net_r (Risiko = |Einstieg − Stop| × Menge; ohne Stop None). main.py zeigt
+  Ausstiegsgründe + Ø R. Jul+Aug: stop 60, ziel 48, signal 6; Ø brutto +0,03 R, netto
+  −1,78 R. Gebühren in R: Median 1,45, Mittel 1,81, max 10,5 (Stop 12 USD; 20 Trades mit
+  Stop < 50 USD). Getestet: 8 Unit-Tests + jeder Trade nachgerechnet + 5 Mutationen.
