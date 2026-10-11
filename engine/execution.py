@@ -1,7 +1,10 @@
 """Order -> Fill: simuliert, was an der Boerse tatsaechlich passiert waere.
 
 Hier sitzen die Kosten eines Trades: Slippage (schlechterer Preis) und Gebuehr.
-Stand Schritt 6b: nur der Fill zum open. Stop/Ziel innerhalb der Bar folgt in 6d.
+Zwei Arten zu fuellen:
+- fill_at_open: eine Order aus der VORIGEN Bar, zum open dieser Bar (Einstieg, Zwangsschluss).
+- fill_stop_or_target: Stop/Ziel liegen schon an der Boerse und werden INNERHALB der Bar
+  ausgeloest (aus high/low). Stand Schritt 6d: gebaut, in die Engine kommt es mit 6e.
 """
 
 from dataclasses import dataclass
@@ -21,6 +24,13 @@ class Fill:
     fee: float               # USD
 
 
+def make_fill(bar, side: int, qty: float, price: float, settings: Settings) -> Fill:
+    # Gebuehr vom Handelswert (Preis x Menge), fuer JEDE Art von Fill derselbe Satz --
+    # deshalb steht die Formel nur hier und nicht in jeder Fill-Funktion einzeln.
+    fee = price * qty * settings.fee_rate
+    return Fill(timestamp=bar.timestamp, side=side, qty=qty, price=price, fee=fee)
+
+
 def fill_at_open(order: Order, bar, settings: Settings) -> Fill:
     # Die Order wurde in der VORIGEN Bar beschlossen -> frueheste reale Ausfuehrung ist
     # der open DIESER Bar (die Engine ruft das in Phase 1 auf).
@@ -28,6 +38,31 @@ def fill_at_open(order: Order, bar, settings: Settings) -> Fill:
     # billiger. Das Vorzeichen von side erledigt beide Faelle ohne if.
     slippage = settings.slippage_ticks * settings.tick_size
     price = bar.open + order.side * slippage
-    # Gebuehr vom Handelswert (Preis x Menge) -- beim Kauf wie beim Verkauf.
-    fee = price * order.qty * settings.fee_rate
-    return Fill(timestamp=bar.timestamp, side=order.side, qty=order.qty, price=price, fee=fee)
+    return make_fill(bar, order.side, order.qty, price, settings)
+
+
+def fill_stop_or_target(bar, qty: float, stop: float, target: float,
+                        settings: Settings) -> Fill | None:
+    # qty = offener Bestand MIT Vorzeichen (Position.qty): +1 long, -1 short.
+    # Rueckgabe None = weder Stop noch Ziel in dieser Bar erreicht.
+    direction = 1 if qty > 0 else -1
+    side = -direction  # schliessen = Gegenrichtung (Long verkauft, Short kauft)
+
+    # Stop ZUERST pruefen: sind in derselben Bar beide erreicht, verraet OHLC nicht, was
+    # zuerst kam -> konservativ den Verlust annehmen (Spec).
+    # Beruehren reicht: die Stop-Order wird beim ersten Handel zum Stop-Preis ausgeloest.
+    stop_hit = bar.low <= stop if direction == 1 else bar.high >= stop
+    if stop_hit:
+        # Gap: oeffnet die Bar schon jenseits des Stops, gab es den Stop-Preis nie --
+        # gefuellt wird zum schlechteren open. Dann Slippage gegen uns wie bei jeder
+        # Market-Order (side -1 -> billiger verkauft, +1 -> teurer gekauft).
+        worst = min(stop, bar.open) if direction == 1 else max(stop, bar.open)
+        price = worst + side * settings.slippage_ticks * settings.tick_size
+        return make_fill(bar, side, abs(qty), price, settings)
+
+    # Ziel = Limit-Order: keine Slippage, aber der Preis muss DURCH das Ziel (> statt >=).
+    # Nur beruehrt kann heissen, dass bloss die Orders VOR uns in der Warteschlange dran waren.
+    target_hit = bar.high > target if direction == 1 else bar.low < target
+    if target_hit:
+        return make_fill(bar, side, abs(qty), target, settings)
+    return None

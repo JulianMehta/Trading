@@ -144,7 +144,9 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
            darauf umgestellt (2026-09-26)
        [x] 6c position.py: Klasse Position (Einstiegspreis, P&L, Konto, Trade-Log in USD)
            — gebaut + getestet + verstanden 2026-10-11. R → 6e.
-       [ ] 6d Stop/Ziel innerhalb der Bar (execution.py; beide berührt → Stop zuerst)
+       [x] 6d Stop/Ziel innerhalb der Bar (execution.py; beide berührt → Stop zuerst)
+           — fill_stop_or_target gebaut + getestet + verstanden 2026-10-11.
+           Noch NICHT in der Engine (braucht den Stop aus 6e).
        [ ] 6e Vertrag: generate_signal(bar, position) → Signal (Ziel, Stop, Faktor 1,3);
            Strategy01: Stop aus 5m-Kerze der Absorption, Ausstieg per Stop/Ziel erkennen;
            R im Trade-Log (braucht den Stop)
@@ -226,3 +228,8 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
   gleich), 1 Trade von Hand nachgerechnet.
   Ergebnis Jul+Aug (nur Zwangsschluss, noch kein Stop/Ziel): brutto −1.770, Gebühren
   5.723, netto −7.494 USD; 16 von 43 Trades netto im Plus.
+- Schritt 6d (2026-10-11, verstanden + abgehakt): execution.fill_stop_or_target(bar, qty, stop,
+  target, settings) → Fill | None. Stop zuerst; Stop: Berühren reicht, Gap → open, Slippage
+  gegen uns. Ziel: Preis muss DURCH, genau zum Ziel, keine Slippage. Gebühr zentral in
+  make_fill (auch fill_at_open nutzt sie; Ergebnis main.py unverändert). Getestet: 14
+  Unit-Tests + 6 Mutationen (Scratchpad).

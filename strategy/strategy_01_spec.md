@@ -97,6 +97,11 @@ Nach jeder 1-min-Bar (Uptrend; Downtrend gespiegelt):
 - Stop und Ziel in DERSELBEN 1m-Bar berührt → Stop gilt als zuerst (konservativ).
 - Stop/Ziel werden INNERHALB der Bar ausgeführt (high/low), nicht zum nächsten open →
   Signal muss Stop + Ziel mitliefern; base.py-Vertrag wird dafür erweitert (Schritt 6).
+- Fill-Regeln innerhalb der Bar (Entscheidung 2026-10-11, execution.fill_stop_or_target):
+  Stop: Berühren reicht (Long: low ≤ Stop), Fill = Stop − Slippage. Öffnet die Bar schon
+  jenseits des Stops (Gap) → Fill zum open − Slippage (den Stop-Preis gab es nie).
+  Ziel (Limit): Preis muss DURCH (Long: high > Ziel), Fill genau zum Ziel, keine Slippage
+  (nur berührt kann heißen: bloß die Orders vor uns in der Warteschlange wurden gefüllt).
 
 ## Daten, die die Strategie braucht
 - Täglicher CVD, Reset 00:00 UTC (= bestehendes add_cvd). Reicht, weil der Reset
@@ -126,7 +131,7 @@ Nach jeder 1-min-Bar (Uptrend; Downtrend gespiegelt):
       43 Entries (35 wie vorher, 8 weggefallen, 8 neu), 37 verworfen.
 - [ ] Schritt 6: Orders + Ausführung mit Stop/Ziel intrabar, Position, 16:30-Schluss
       (6a settings + 6b Order/Fill mit Slippage und Gebühr erledigt 2026-09-26;
-      Teilschritte 6c–6f siehe CLAUDE.md)
+      6c Position + 6d Stop/Ziel-Fill gebaut 2026-10-11; Teilschritte siehe CLAUDE.md)
       - Die Strategie muss erfahren, dass die Engine die Position per Stop/Ziel geschlossen
         hat (sonst bleibt sie in IN_TRADE und meldet weiter LONG → Wieder-Einstieg!).
         → Vertrag erweitern, z.B. aktuelle Position an generate_signal übergeben.
