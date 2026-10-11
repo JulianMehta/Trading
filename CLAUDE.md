@@ -126,6 +126,8 @@ Wo liegen die BARS? → in processed/, als ZWEITE Datei neben dem Trade-Parquet.
 - analytics/visualisation.py  Equity-Kurve, P&L (Funktionen).
 - raw/                        Enthält Rohe Daten von dem Daten-Anbieter
 - processed/                  Enthält die verarbeiteten Roh-Daten
+- results/                    Ausgaben eines Laufs (Trade-/Event-Log als CSV, Zeiten auch in NY).
+                              Per `python main.py` jederzeit neu erzeugbar → nicht in git.
 
 Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit Slippage)
 → position/Konto aktualisieren → analytics.  (Signal = Absicht; Fill = was real geschah.)
@@ -138,7 +140,7 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
 4. [x] processor.py: erstes Feature (CVD)
 5. [x] base.py + strategy_01.py + Column-Contract-Validierung (gebaut + getestet
        2026-09-25; gemeinsam durchgegangen + verstanden 2026-09-26)
-6. [~] orders.py + execution.py + position.py — in Teilschritten:
+6. [x] orders.py + execution.py + position.py — in Teilschritten (fertig 2026-10-11):
        [x] 6a config/settings.py (2026-09-26)
        [x] 6b orders.py (Order, make_order) + execution.py (Fill, fill_at_open), Engine
            darauf umgestellt (2026-09-26)
@@ -156,8 +158,10 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
                 — gebaut + getestet + verstanden 2026-10-11
            [x] 6e-3 Trade-Log: R + Ausstiegsgrund (Stop/Ziel/Zwangsschluss)
                 — gebaut + getestet + verstanden 2026-10-11
-       [ ] 6f Gesamtlauf Jul+Aug, Trade-Log auf Plausibilität prüfen
-7. analytics/
+       [x] 6f Gesamtlauf Jul+Aug, Trade-Log auf Plausibilität prüfen
+           — Export + Plausibilität + 3 Trades nachgerechnet + verstanden 2026-10-11
+7. [ ] analytics/  ← NÄCHSTE SESSION: Kennzahlen (z.B. Profit Factor, Drawdown, Ø R) in
+       metrics.py + Equity-Kurve in visualisation.py, als Funktionen auf dem Trade-Log.
 8. Optimierung: erst Out-of-Sample (train/test), später Walk-forward
 
 ## Aktueller Stand
@@ -179,8 +183,8 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
 - Optimisation mechanism bauen
 
 ## Status
-- Fertig und getestet: config/paths.py (Schritt 0), data_getter/getter.py (Schritt 1),
-  data_getter/cleaner.py (Schritt 2). Alle anderen .py sind noch leer.
+- Schritte 0–6 fertig, getestet und verstanden (Stand 2026-10-11). Noch leer:
+  analytics/metrics.py, analytics/visualisation.py (Schritt 7); engine/portfolio.py bleibt leer.
 - Conda-Env `trading` läuft (getestet mit `conda run -n trading`). requests + pyarrow
   am 2026-09-22 per pip nachinstalliert (pandas kam ebenfalls über pip).
 - Schritt 3 gebaut + getestet: data/loader.py, engine/engine.py (Grundgerüst), main.py
@@ -262,3 +266,10 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
   Ausstiegsgründe + Ø R. Jul+Aug: stop 60, ziel 48, signal 6; Ø brutto +0,03 R, netto
   −1,78 R. Gebühren in R: Median 1,45, Mittel 1,81, max 10,5 (Stop 12 USD; 20 Trades mit
   Stop < 50 USD). Getestet: 8 Unit-Tests + jeder Trade nachgerechnet + 5 Mutationen.
+- Schritt 6f (2026-10-11, verstanden + abgehakt): main.save_logs → results/strategy01_trades.csv +
+  _events.csv (RESULTS_DIR in paths.py; Floats nur zur Ansicht auf 4 Stellen gerundet).
+  Plausibel: Einstiege 09:46–16:28 NY, nur Mo–Fr, Ausstiege ≤ 16:30; Haltedauer Median
+  9 min (Stop) / 6 min (Ziel); 6 Trades enden in der Einstiegs-Bar; Long 54 / Short 60,
+  beide brutto ≈ 0 R; Jul brutto +0,13 R, Aug −0,06 R; bis 6 Trades/Tag. Drei Trades
+  (erster Stop/Ziel/Zwangsschluss: 01.07. 12:22, 02.07. 15:37, 02.07. 16:20 NY) Minute
+  für Minute nachgerechnet — Level, Absorption, Stop, frischer Durchbruch, Fill, Ziel, Ausstieg.

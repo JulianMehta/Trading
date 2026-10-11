@@ -14,6 +14,9 @@ ROOT = Path(__file__).resolve().parent.parent
 RAW_DIR = ROOT / "raw"
 PROCESSED_DIR = ROOT / "processed"
 MANIFEST_PATH = ROOT / "manifest.csv"
+# Ausgaben eines Backtests (Trade-Log, Event-Log). Jederzeit per main.py neu erzeugbar,
+# deshalb nicht in git -- anders als raw/ keine Quelle der Wahrheit.
+RESULTS_DIR = ROOT / "results"
 
 
 def processed_path(symbol: str, year: int, month: int, kind: str) -> Path:

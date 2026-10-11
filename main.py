@@ -5,6 +5,7 @@ Aufruf aus dem Projekt-Root:  python main.py
 
 import pandas as pd
 
+from config.paths import RESULTS_DIR
 from config.settings import Settings
 from data.loader import load_bars
 from data.processor import (add_5m_so_far, add_cvd_wicks, add_ny_time, add_prev_close,
@@ -29,6 +30,20 @@ def build_features(bars: pd.DataFrame) -> pd.DataFrame:
     bars = add_5m_so_far(bars)  # Stop: Extrem der 5m-Kerze der Absorption bis zum Entry
     bars_5m = add_trend(add_swings(resample_5m(bars)))
     return attach_5m(bars, bars_5m, M5_COLUMNS)
+
+
+def save_logs(trades: pd.DataFrame, events: pd.DataFrame) -> None:
+    # Zum Anschauen, z.B. in VS Code. Gerechnet wird in UTC (kanonisch); die Strategie denkt
+    # aber in NY-Zeit -> zusaetzlich *_ny-Spalten, damit man nicht im Kopf umrechnen muss.
+    RESULTS_DIR.mkdir(exist_ok=True)
+    trades = trades.copy()
+    for col in ["entry_time", "exit_time"]:
+        trades[col + "_ny"] = trades[col].dt.tz_convert("America/New_York")
+    events = events.copy()
+    events["timestamp_ny"] = events["timestamp"].dt.tz_convert("America/New_York")
+    # Nur fuer die Ansicht gerundet (sonst steht da -164.1999999999971); gerechnet wird ungerundet.
+    trades.to_csv(RESULTS_DIR / "strategy01_trades.csv", index=False, float_format="%.4f")
+    events.to_csv(RESULTS_DIR / "strategy01_events.csv", index=False, float_format="%.4f")
 
 
 if __name__ == "__main__":
@@ -60,3 +75,6 @@ if __name__ == "__main__":
     events = pd.DataFrame(strategy.events)
     if not events.empty:
         print(events["event"].value_counts().to_string())
+    if trades and not events.empty:
+        save_logs(pd.DataFrame(trades), events)
+        print(f"Trade-Log und Event-Log gespeichert in {RESULTS_DIR}")
