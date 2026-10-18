@@ -135,10 +135,12 @@ Nach jeder 1-min-Bar (Uptrend; Downtrend gespiegelt):
 - [x] Annahme 4: frischer Durchbruch beim Entry — 2026-09-26. processor add_prev_close(),
       strategy breaks_out() (ersetzt closes_beyond). Mo–Fr Jul+Aug: 80 Absorptionen,
       43 Entries (35 wie vorher, 8 weggefallen, 8 neu), 37 verworfen.
-- [ ] Schritt 6: Orders + Ausführung mit Stop/Ziel intrabar, Position, 16:30-Schluss
+- [x] Schritt 6: Orders + Ausführung mit Stop/Ziel intrabar, Position, 16:30-Schluss
+      — fertig, getestet + verstanden 2026-10-11
       (6a settings + 6b Order/Fill mit Slippage und Gebühr erledigt 2026-09-26;
       6c Position, 6d Stop/Ziel-Fill, 6e Stop/Ziel in der Strategie + R und Ausstiegsgrund
-      im Trade-Log gebaut 2026-10-11; Teilschritte siehe CLAUDE.md)
+      im Trade-Log, 6f Gesamtlauf geprüft 2026-10-11; Teilschritte siehe CLAUDE.md)
+      Ergebnisse der Strategie (Kennzahlen, Erkenntnisse): research_log.md im Projekt-Root.
       - Die Strategie muss erfahren, dass die Engine die Position per Stop/Ziel geschlossen
         hat (sonst bleibt sie in IN_TRADE und meldet weiter LONG → Wieder-Einstieg!).
         → erledigt 6e-1/6e-2: generate_signal(bar, position), Ausstieg an position.qty == 0.

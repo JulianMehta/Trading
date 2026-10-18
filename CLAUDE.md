@@ -1,7 +1,7 @@
 # CLAUDE.md — Trading
 
 Umgebung: Python 3.11, Conda-Env `trading` (immer zuerst `conda activate trading`), VS Code.
-Libs: pandas, requests, pyarrow, python-dotenv.
+Libs: pandas, requests, pyarrow, python-dotenv, matplotlib.
 
 ## Wie du mit mir arbeitest (WICHTIGSTE REGEL)
 - Ich bin Python-Anfänger (CS50-Niveau). Ich will JEDEN Teil verstehen.
@@ -122,12 +122,20 @@ Wo liegen die BARS? → in processed/, als ZWEITE Datei neben dem Trade-Parquet.
 - engine/orders.py            Signal → genormte Order (dataclass).
 - engine/execution.py         Fill simulieren (Slippage, überhaupt füllbar?).
 - engine/position.py          Die EINE offene Position + Trade-Log + Equity (Zustand).
-- analytics/metrics.py        Sharpe, Profit Factor … (Funktionen).
-- analytics/visualisation.py  Equity-Kurve, P&L (Funktionen).
+- analytics/metrics.py        Kennzahlen als Funktionen auf dem Trade-Log (rechnet nur, speichert
+                              nichts): trade_stats/stats_table, equity_curve, drawdown,
+                              daily_pnl, sharpe, account_stats.
+- analytics/visualisation.py  Grafiken als Funktionen → Figure (speichert nicht): plot_equity,
+                              plot_r_histogram, plot_trade_day.
 - raw/                        Enthält Rohe Daten von dem Daten-Anbieter
 - processed/                  Enthält die verarbeiteten Roh-Daten
-- results/                    Ausgaben eines Laufs (Trade-/Event-Log als CSV, Zeiten auch in NY).
+- results/                    Ausgaben eines Laufs: strategy01_report.txt (Konfiguration +
+                              Kennzahlen, wortgleich zum Terminal), _trades.csv/_events.csv
+                              (Zeiten auch in NY), _equity.png, _r.png, _day_<Datum>.png.
                               Per `python main.py` jederzeit neu erzeugbar → nicht in git.
+- research_log.md             DAUERHAFTE Ergebnis-Doku (in git): pro wichtigem Lauf Datum,
+                              Konfiguration, Kernzahlen, Erkenntnis, offene Fragen. Neue
+                              Ergebnisse gehören DORT hin, nicht in diese Datei.
 
 Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit Slippage)
 → position/Konto aktualisieren → analytics.  (Signal = Absicht; Fill = was real geschah.)
@@ -160,9 +168,20 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
                 — gebaut + getestet + verstanden 2026-10-11
        [x] 6f Gesamtlauf Jul+Aug, Trade-Log auf Plausibilität prüfen
            — Export + Plausibilität + 3 Trades nachgerechnet + verstanden 2026-10-11
-7. [ ] analytics/  ← NÄCHSTE SESSION: Kennzahlen (z.B. Profit Factor, Drawdown, Ø R) in
-       metrics.py + Equity-Kurve in visualisation.py, als Funktionen auf dem Trade-Log.
-8. Optimierung: erst Out-of-Sample (train/test), später Walk-forward
+7. [x] analytics/ — in Teilschritten, alle gebaut + getestet + verstanden 2026-10-18:
+       [x] 7a metrics: trade_stats + stats_table (gesamt/long/short/je Monat)
+       [x] 7b metrics: equity_curve, drawdown, daily_pnl, sharpe, account_stats
+       [x] 7c main.py: report() + format_table() → Terminal + results/strategy01_report.txt
+       [x] 7d visualisation: plot_equity (Konto netto/brutto + Drawdown) — matplotlib
+       [x] 7e visualisation: plot_r_histogram (R-Verteilung brutto/netto)
+       [x] 7f visualisation: plot_trade_day (ein Tag: Preis + Trades + CVD, NY-Zeit)
+       [x] 7g Doku: research_log.md angelegt, CLAUDE.md + Spec nachgezogen
+   [ ] ← NÄCHSTE SESSION (geplant 2026-10-19, vor Schritt 8):
+       - Monte-Carlo-Simulation als eigene Datei
+       - Kelly + Optimal-f in analytics/metrics.py
+       - danach den GANZEN Code Datei für Datei einzeln durchgehen und eine ausführliche
+         Dokumentation schreiben
+8. [ ] Optimierung: erst Out-of-Sample (train/test), später Walk-forward
 
 ## Aktueller Stand
 - raw/ enthält BTCUSDT-aggTrades 2026-07 und 2026-08 als ZIP (je ~360 MB, darin je eine
@@ -183,10 +202,13 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
 - Optimisation mechanism bauen
 
 ## Status
-- Schritte 0–6 fertig, getestet und verstanden (Stand 2026-10-11). Noch leer:
-  analytics/metrics.py, analytics/visualisation.py (Schritt 7); engine/portfolio.py bleibt leer.
+- Schritte 0–7 fertig, getestet und verstanden (Stand 2026-10-18). Offen: Schritt 8
+  (Optimierung). engine/portfolio.py bleibt leer.
+- ERGEBNISSE stehen ab 2026-10-18 in research_log.md (Baseline Strategy01 Jul+Aug dort).
+  Die Ergebnis-Zahlen unten in den Schritt-Notizen sind Bau-Historie.
 - Conda-Env `trading` läuft (getestet mit `conda run -n trading`). requests + pyarrow
-  am 2026-09-22 per pip nachinstalliert (pandas kam ebenfalls über pip).
+  am 2026-09-22 per pip nachinstalliert (pandas kam ebenfalls über pip); matplotlib 3.11
+  am 2026-10-18 per pip.
 - Schritt 3 gebaut + getestet: data/loader.py, engine/engine.py (Grundgerüst), main.py
   (`python main.py`). Verstanden und abgehakt.
 - Schritt 4 gebaut + getestet: data/processor.py mit add_delta(), add_cvd(); in main.py
@@ -273,3 +295,23 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
   beide brutto ≈ 0 R; Jul brutto +0,13 R, Aug −0,06 R; bis 6 Trades/Tag. Drei Trades
   (erster Stop/Ziel/Zwangsschluss: 01.07. 12:22, 02.07. 15:37, 02.07. 16:20 NY) Minute
   für Minute nachgerechnet — Level, Absorption, Stop, frischer Durchbruch, Fill, Ziel, Ausstieg.
+- Schritt 7 (2026-10-18, verstanden + abgehakt): analytics. Grundsätze: Eingang = Trade-Log
+  als DataFrame IM SPEICHER (nicht die gerundete CSV); metrics rechnet nur, visualisation
+  zeichnet nur, main.py entscheidet, was wohin gespeichert wird; strategie-neutral (nur
+  Trade-Log-/Bar-Spalten). Entscheidungen, die Ergebnisse sonst still schönrechnen:
+  - equity_curve beginnt mit dem Startkapital zum ersten Bar-Zeitstempel (sonst sieht der
+    Drawdown einen Verlust im ERSTEN Trade nicht); Kontostand zum Ausstiegszeitpunkt.
+  - drawdown = equity − equity.cummax() (laufendes Hoch, nicht equity.max() = Zukunft).
+  - daily_pnl: ALLE UTC-Kalendertage, Tage ohne Trade = 0; sharpe = mean/std × √365
+    (Krypto handelt täglich), in USD (bei fixer Größe = Rendite-Sharpe), risikofrei = 0.
+  - Break-even-Quote = L / (W + L) aus Ø Gewinn W und Ø Verlust L; Verlierer = alle ≤ 0.
+  Technik: Figure() direkt statt pyplot (kein globaler Zustand, kein plt.close nötig);
+  Zeitachse im Tages-Chart braucht tz=NY in Locator UND Formatter (sonst UTC-Beschriftung);
+  pandas 3: formatierte Text-Zeilen nicht nachträglich per .loc überschreiben (Arrow-Strings)
+  → Tabelle zeilenweise neu bauen (main.format_table). Farben nach Rolle: netto blau,
+  brutto orange, Stop rot / Ziel grün nur mit Text. Histogramm-Fächer um ¼ R zentriert
+  (Stop bei −1,0006 R steht über −1).
+  Getestet (Scratchpad): je Teilschritt Mini-Log von Hand + Randfälle + Mutationen
+  (7a: 7, 7b: 8, 7f: 3, alle gefangen); echter Lauf: Zahlen == altes main.py, letzter
+  Equity-Wert == position.balance, Σ daily == Σ net_pnl, 62 Tage, Linien/Zählungen in den
+  Grafiken == Daten, Bericht-Datei == Terminal-Ausgabe.
