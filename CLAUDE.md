@@ -176,11 +176,17 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
        [x] 7e visualisation: plot_r_histogram (R-Verteilung brutto/netto)
        [x] 7f visualisation: plot_trade_day (ein Tag: Preis + Trades + CVD, NY-Zeit)
        [x] 7g Doku: research_log.md angelegt, CLAUDE.md + Spec nachgezogen
-   [ ] ← NÄCHSTE SESSION (geplant 2026-10-19, vor Schritt 8):
-       - Monte-Carlo-Simulation als eigene Datei
-       - Kelly + Optimal-f in analytics/metrics.py
-       - danach den GANZEN Code Datei für Datei einzeln durchgehen und eine ausführliche
-         Dokumentation schreiben
+   [ ] ← LÄUFT: Code-Durchgang + Doku (begonnen 2026-10-20), entlang der Daten, Stationen
+       0–9 (Landkarte, getter, cleaner ×2, loader, processor, strategy, engine, analytics,
+       Gesamtbild). Doku = Claude Doc "Trading-Engine — Code & Datenfluss":
+       https://claude.ai/code/artifact/8bdbadd3-3f41-41a9-8a5c-13f68310efa8
+       User schreibt jedes Kapitel SELBST, Claude prüft gegen den Code (schreibt keinen
+       Kapiteltext). Pro Station: Konzept → Code in Stücken → echte Daten → Fragen →
+       Kapitel → Prüfung. Am Code nichts ändern; Auffälliges → "Offene Punkte" im Doc.
+       Roter Faden: Short 2026-07-02, Absorption 15:35 NY, Signal-Bar 15:36, Fill 15:37,
+       Ziel 15:38. Erledigte Stationen: — (noch keine)
+   [ ] Danach (vor Schritt 8): Monte-Carlo (monte_carlo/: bootstrap, block_bootstrap, gbm,
+       reshuffle — Dateien angelegt, noch leer); Kelly + Optimal-f in analytics/metrics.py
 8. [ ] Optimierung: erst Out-of-Sample (train/test), später Walk-forward
 
 ## Aktueller Stand
