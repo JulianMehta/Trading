@@ -72,6 +72,55 @@ def add_ny_time(bars: pd.DataFrame) -> pd.DataFrame:
     return bars
 
 
+def add_day_open(bars: pd.DataFrame) -> pd.DataFrame:
+    # Erwartet time_ny (add_ny_time). Eroeffnung des NY-Handelstags = open seiner ERSTEN Bar.
+    # transform("first") schreibt diesen einen Wert in jede Bar des Tages zurueck. Die erste
+    # Bar liegt fuer jede Bar desselben Tages in der Vergangenheit -> kein Lookahead.
+    bars = bars.copy()
+    day = bars["time_ny"].dt.date
+    bars["day_open"] = bars.groupby(day)["open"].transform("first")
+    return bars
+
+
+def add_bars_left(bars: pd.DataFrame) -> pd.DataFrame:
+    # Erwartet time_ny. Wie viele Bars kommen HEUTE (NY-Handelstag) noch? 0 = letzte Bar.
+    # AUSNAHME von Regel 2: zaehlt Bars, die erst noch kommen. Erlaubt, weil die Zahl nur vom
+    # Boersenkalender abhaengt (Handelszeiten, auch halbe Tage, stehen vorher fest) -- sie
+    # verraet keinen einzigen Preis. Eine feste Uhrzeit (14:30) ginge an halben Tagen schief.
+    # Voraussetzung: nur GANZE Tage in den Daten (ein Download mitten in der Sitzung haette
+    # einen zu kurzen letzten Tag).
+    bars = bars.copy()
+    day = bars["time_ny"].dt.date
+    # cumcount nummeriert die Bars jeder Gruppe durch; ascending=False zaehlt von hinten.
+    bars["bars_left"] = bars.groupby(day).cumcount(ascending=False)
+    return bars
+
+
+def add_day_log_return(bars: pd.DataFrame) -> pd.DataFrame:
+    # Erwartet day_open (add_day_open). Koerper der Tageskerze BIS zu dieser Bar als
+    # Log-Return; in der letzten Bar des Tages = der ganze Tageskoerper.
+    # Log statt Prozent: gleich grosse Bewegungen nach oben und unten sind gleich gross
+    # (+10 % und -9,1 % sind beide ln-Betrag 0,095) und Log-Returns lassen sich addieren.
+    bars = bars.copy()
+    bars["day_log_return"] = np.log(bars["close"] / bars["day_open"])
+    return bars
+
+
+def add_day_vol(bars: pd.DataFrame, window: int = 20) -> pd.DataFrame:
+    # Erwartet time_ny und day_log_return. Schwankung (Std) der Tageskoerper der letzten
+    # `window` FERTIGEN Tage, OHNE heute -> Massstab dafuer, ob der heutige Koerper extrem ist.
+    bars = bars.copy()
+    day = bars["time_ny"].dt.date
+    # Eine Zeile je Tag: der Wert der letzten Bar = ganzer Tageskoerper.
+    daily = bars.groupby(day)["day_log_return"].last()
+    # shift(1): Tag d sieht nur die Tage d-window .. d-1. Ohne steckte der heutige Koerper
+    # schon in der Std, mit der er verglichen wird -- ein grosser Tag hoebe seine eigene Schwelle.
+    # Die ersten `window` Tage: NaN (rolling braucht ein volles Fenster).
+    vol = daily.rolling(window).std().shift(1)
+    bars["day_vol"] = day.map(vol)
+    return bars
+
+
 # Wie aus fuenf 1m-Werten ein 5m-Wert wird. cvd_high/low bleiben dabei exakt:
 # das Extrem der 5 Minuten liegt in einer der 5 Minuten.
 FIVE_MIN_AGG = {

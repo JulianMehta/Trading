@@ -30,9 +30,9 @@ class Fill:
 
 
 def make_fill(bar, side: int, qty: float, price: float, settings: Settings, reason: str) -> Fill:
-    # Gebuehr vom Handelswert (Preis x Menge), fuer JEDE Art von Fill derselbe Satz --
-    # deshalb steht die Formel nur hier und nicht in jeder Fill-Funktion einzeln.
-    fee = price * qty * settings.fee_rate
+    # Gebuehr vom Handelswert (Preis x Menge) plus fester Betrag pro Order, fuer JEDE Art
+    # von Fill gleich -- deshalb steht die Formel nur hier und nicht in jeder Fill-Funktion.
+    fee = price * qty * settings.fee_rate + settings.fee_per_fill
     return Fill(timestamp=bar.timestamp, side=side, qty=qty, price=price, fee=fee, reason=reason)
 
 

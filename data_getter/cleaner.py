@@ -4,6 +4,9 @@ Pro Monat entstehen ZWEI Dateien:
 1. <SYMBOL>-<YYYY>-<MM>_trades.parquet  jeder aggTrade, kanonisches Schema (s. TRADES_SCHEMA)
 2. <SYMBOL>-<YYYY>-<MM>_1min.parquet    1-Minuten-Bars, daraus gebildet
 
+Yahoo (Aktien, clean_yahoo_bars) liefert schon fertige Bars -> pro Monat nur EINE Datei
+<SYMBOL>-<YYYY>-<MM>_1h.parquet, ohne Trade-Ebene.
+
 Dieselben Regeln wie im Getter: erst in `.part` schreiben, dann umbenennen (atomic),
 und fertige Monate ueberspringen (idempotent).
 
@@ -19,6 +22,7 @@ import pyarrow.parquet as pq
 
 from config.paths import MANIFEST_PATH, PROCESSED_DIR, RAW_DIR, processed_path
 from data_getter.getter import file_name, is_valid
+from data_getter.yahoo_getter import raw_name
 
 # Die Binance-CSV hat KEINE Kopfzeile -> wir vergeben die Namen selbst,
 # in genau der Reihenfolge, in der die Spalten in der Datei stehen.
@@ -216,9 +220,48 @@ def clean_month(symbol: str, year: int, month: int) -> None:
     print(f"[ok]    {rows:,} Trades -> {len(bars):,} Bars.")
 
 
+def clean_yahoo_bars(raw_path: Path, symbol: str, bar_size: str) -> None:
+    # Nur ein TEIL des Bar-Schemas: Yahoo kennt die Aggressor-Seite nicht -> kein
+    # buy/sell_volume, kein Delta. Braucht eine Strategie solche Spalten, meldet das der
+    # Column-Contract der Engine, statt still mit falschen Werten zu rechnen.
+    raw = pd.read_csv(raw_path)
+    bars = pd.DataFrame({
+        # Yahoo schreibt NY-Zeit mit Offset (-05:00 Winter, -04:00 Sommer). utc=True rechnet
+        # beide auf UTC um; as_unit("us") = dieselbe Aufloesung wie die BTC-Bars.
+        "timestamp": pd.to_datetime(raw["Datetime"], utc=True).dt.as_unit("us"),
+        # Yahoo speichert Preise als float32 (~7 Stellen): 270.4200134 ist 270.42. Auf
+        # 4 Stellen gerundet ist das Rauschen weg, echte Sub-Cent-Preise (266.6599) bleiben.
+        "open": raw["Open"].round(4),
+        "high": raw["High"].round(4),
+        "low": raw["Low"].round(4),
+        "close": raw["Close"].round(4),
+        "volume": raw["Volume"].astype("float64"),  # float wie bei BTC (dort Bruchteile)
+    })
+    # Dieselbe Pruefung wie load_bars: die Zeit darf nie zurueck oder auf der Stelle laufen.
+    if not bars["timestamp"].is_monotonic_increasing or bars["timestamp"].duplicated().any():
+        raise ValueError(f"{raw_path.name}: Zeitstempel nicht streng aufsteigend.")
+
+    PROCESSED_DIR.mkdir(exist_ok=True)
+    # Je Monat eine Datei wie bei BTC -> load_bars laedt sie ohne Sonderfall. Der UTC-Monat
+    # ist hier auch der NY-Monat: die Sitzung liegt ganz innerhalb eines UTC-Tages.
+    timestamps = bars["timestamp"]
+    for (year, month), month_bars in bars.groupby([timestamps.dt.year, timestamps.dt.month]):
+        path = processed_path(symbol, year, month, bar_size)
+        if path.exists():
+            print(f"[skip] {path.name} ist schon verarbeitet.")
+            continue
+        part = path.with_name(path.name + ".part")
+        month_bars.to_parquet(part, index=False)
+        part.rename(path)
+        print(f"[ok]    {path.name}: {len(month_bars):,} Bars.")
+
+
 if __name__ == "__main__":
     SYMBOL = "BTCUSDT"
     MONTHS = [(2026, 7), (2026, 8)]
 
     for year, month in MONTHS:
         clean_month(SYMBOL, year, month)
+
+    # Aktien von Yahoo: EINE raw-CSV fuer den ganzen Zeitraum (s. yahoo_getter.py).
+    clean_yahoo_bars(RAW_DIR / raw_name("AAPL", "2025-11-01", "2026-11-01", "1h"), "AAPL", "1h")

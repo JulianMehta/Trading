@@ -7,6 +7,7 @@ normales Objekt und wird wie jedes andere automatisch aufgeraeumt.
 """
 
 import math
+from statistics import NormalDist
 
 import numpy as np
 import pandas as pd
@@ -135,6 +136,58 @@ def plot_r_histogram(trades: pd.DataFrame, bin_width: float = 0.25) -> Figure:
     ax.xaxis.set_major_locator(MultipleLocator(1))  # ein Strich je ganzem R
     ax.xaxis.set_major_formatter(StrMethodFormatter("{x:.0f}"))
     ax.legend(loc="center left", frameon=False, labelcolor=INK_2, fontsize=9)
+    return fig
+
+
+def plot_day_returns(daily: pd.DataFrame, k: float) -> Figure:
+    # daily = EINE Zeile je Tag (die letzte Bar, bars_left == 0) mit day_log_return und day_vol.
+    # Links: wie gross sind Tageskoerper ueberhaupt? Rechts: welche gelten als extrem?
+    fig = Figure(figsize=(12, 5), facecolor=SURFACE, layout="constrained")
+    left, right = fig.subplots(1, 2)
+
+    # --- Links: Log-Returns in %, daneben eine Normalverteilung gleicher Mitte und Std.
+    # Nur BESCHREIBEND (Std des ganzen Jahres) -- gehandelt wird mit day_vol (nur Vergangenheit).
+    r = 100 * daily["day_log_return"]
+    mean, std = r.mean(), r.std()
+    width = 0.5  # % je Fach
+    edges = np.arange(math.floor(r.min()) - width, math.ceil(r.max()) + width, width)
+    counts, _ = np.histogram(r, bins=edges)
+    left.stairs(counts, edges, fill=True, facecolor=(NETTO, 0.1), edgecolor=NETTO, linewidth=2,
+                label=f"Tage ({len(r)})")
+    # Dichte x Tage x Fachbreite = erwartete Anzahl je Fach -> gleiche Skala wie das Histogramm.
+    x = np.linspace(edges[0], edges[-1], 300)
+    normal = NormalDist(mean, std)
+    left.plot(x, [normal.pdf(v) * len(r) * width for v in x], color=INK_2, linewidth=1,
+              label="Normalverteilung")
+    # Dicke Raender in Zahlen: wie oft jenseits 3 Std, verglichen mit der Normalverteilung.
+    beyond = int(((r - mean).abs() >= 3 * std).sum())
+    expected = len(r) * 2 * (1 - NormalDist().cdf(3))
+    left.annotate(f"Std {std:.2f} % (Kurve: gleiche Mitte + Std)\n"
+                  f"jenseits 3 Std: {beyond} Tage (normal: {expected:.1f})",
+                  xy=(0.02, 0.97), xycoords="axes fraction", va="top", color=INK_2, fontsize=9)
+    _style(left, "Tageskoerper als Log-Return ln(Schluss/Eroeffnung), in %")
+    left.legend(loc="center right", frameon=False, labelcolor=INK_2, fontsize=9)
+
+    # --- Rechts: z = Koerper / Std der letzten 20 Tage. Extreme Tage hervorgehoben, Rest grau.
+    z = (daily["day_log_return"] / daily["day_vol"]).dropna()  # Anlaufzeit ohne day_vol faellt weg
+    # Dieselbe Regel wie die Strategie (>= k) -> die blauen Faecher SIND die Trade-Tage.
+    extreme = z.abs() >= k
+    step = 0.25  # k = 1,5 liegt so genau auf einer Fachgrenze
+    edges = np.arange(math.floor(z.min()) - step, math.ceil(z.max()) + step, step)
+    for values, color, alpha in [(z[~extreme], BASELINE, 0.6), (z[extreme], NETTO, 0.3)]:
+        counts, _ = np.histogram(values, bins=edges)
+        right.stairs(counts, edges, fill=True, facecolor=(color, alpha), edgecolor=color, linewidth=2)
+    for sign in [-1, 1]:
+        right.axvline(sign * k, color=INK_2, linewidth=1)
+    # Rote Kerze (z < 0) -> naechster Tag long, gruene -> short. Text statt Farbe.
+    n_red, n_green = int((z <= -k).sum()), int((z >= k).sum())
+    right.annotate(f"rot extrem: {n_red}\n-> long", xy=(-k, 0.97), xycoords=("data", "axes fraction"),
+                   xytext=(-6, 0), textcoords="offset points", ha="right", va="top", color=INK_2, fontsize=9)
+    right.annotate(f"gruen extrem: {n_green}\n-> short", xy=(k, 0.97), xycoords=("data", "axes fraction"),
+                   xytext=(6, 0), textcoords="offset points", ha="left", va="top", color=INK_2, fontsize=9)
+    _style(right, f"z = Koerper / Std der letzten 20 Tage (extrem ab |z| >= {k})")
+    right.set_xlabel(f"blau = extrem: {int(extreme.sum())} von {len(z)} Tagen  |  "
+                     "z = 2: doppelt so gross wie die uebliche Schwankung", color=INK_2, fontsize=9)
     return fig
 
 

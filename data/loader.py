@@ -10,10 +10,12 @@ import pandas as pd
 from config.paths import processed_path
 
 
-def load_bars(symbol: str, months: list[tuple[int, int]]) -> pd.DataFrame:
+def load_bars(symbol: str, months: list[tuple[int, int]], bar_size: str = "1min") -> pd.DataFrame:
+    # bar_size steht im Dateinamen ("1min" BTC, "1h" Yahoo) -> ein Aufruf laedt immer nur
+    # EINE Aufloesung; gemischte Bars kann es so nicht geben.
     # Erst ALLE Pfade pruefen, dann lesen: fehlt der dritte von drei Monaten,
     # soll das sofort auffallen und nicht erst nach dem Lesen der ersten beiden.
-    paths = [processed_path(symbol, year, month, "1min") for year, month in months]
+    paths = [processed_path(symbol, year, month, bar_size) for year, month in months]
     for path in paths:
         if not path.exists():
             raise FileNotFoundError(

@@ -20,7 +20,7 @@ RESULTS_DIR = ROOT / "results"
 
 
 def processed_path(symbol: str, year: int, month: int, kind: str) -> Path:
-    # kind = "trades" oder "1min". Hier statt im cleaner, weil cleaner (schreibt)
+    # kind = "trades", "1min" oder "1h" (Yahoo). Hier statt im cleaner, weil cleaner (schreibt)
     # UND loader (liest) denselben Namen brauchen. Die Bar-Groesse steht im
     # Dateinamen, damit nie zwei Aufloesungen still vermischt werden.
     return PROCESSED_DIR / f"{symbol}-{year}-{month:02d}_{kind}.parquet"
