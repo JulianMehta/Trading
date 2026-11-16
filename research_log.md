@@ -22,6 +22,73 @@ Offene Fragen: …
 
 ---
 
+## 2026-11-16 — Kanarienvogel auf BTC 1m: perfekte Voraussicht verliert netto
+
+Code-Stand: Modul A (Audit), `tests/control_strategies.py` (Erkundungslauf, kein Repo-Test).
+Daten: BTCUSDT 2026-07 + 2026-08, 89.280 1m-Bars.
+Kosten: Settings(initial_capital=100000.0, qty=1.0, tick_size=0.01, slippage_ticks=10, fee_rate=0.001).
+Strategie: CheatStrategy — KEINE handelbare Strategie. Sie liest absichtlich den Schluss der
+NÄCHSTEN Minute (`close.shift(-1)`) und geht in dessen Richtung. Fill wie immer zum open der
+Folge-Bar.
+
+**Gemessen:**
+
+| | |
+|---|---|
+| Trades | 29.444 |
+| Trefferquote netto | 5,0 % |
+| Ergebnis brutto (inkl. Slippage) | +1.199.597 USD (≈ +40,7 USD je Trade) |
+| Gebühren | ≈ 133 USD je Trade (0,1 % × 2 Fills ≈ 0,2 % des Handelswerts) |
+| Ergebnis netto | −2.717.752 USD (≈ −92,3 USD je Trade) |
+
+**Erkenntnis:**
+1. Wer die nächste Minute KENNT, verdient brutto etwa 41 USD je Trade und zahlt 133 USD
+   Gebühr. Die Kosten sind gut dreimal so groß wie die Bewegung, die auf dieser Zeitebene
+   mit perfektem Wissen zu holen ist.
+2. Für Strategy01 heißt das: Bei 0,1 % Taker-Gebühr ist die Hürde je Trade ≈ 133 USD. Die
+   Baseline holt brutto −3,6 USD je Trade (−408,73 / 114). Kein Parameter-Tuning schließt
+   eine Lücke von 133 USD je Trade — die Optimierung (Schritt 8) kann auf BTC-Spot mit
+   diesem Kostenmodell nur „weniger schlecht“ finden, nicht „profitabel“.
+3. Einschränkung: Der Kanarienvogel hält nur eine bis wenige Minuten. Strategy01 hält länger
+   (Median 6–9 min) und zielt auf 1,3 R; ihre Bewegung je Trade kann größer sein. Die Zahl
+   ist eine Größenordnung für die Zeitebene, keine exakte Obergrenze für Strategy01.
+4. Für Tests: „Kanarienvogel muss traumhaft aussehen“ darf auf BTC 1m nicht netto geprüft
+   werden (AUDIT.md F4).
+
+**Offene Fragen** (Ideen, keine Entscheidungen):
+- Kostenniveau: Wie sähe es mit Futures-Gebühren (Größenordnung 0,02–0,05 %) oder
+  Maker-Ausführung aus? Als Sensitivität über `Settings(fee_rate=…)`, nicht als Wunschannahme.
+- Zeitebene: Braucht Strategy01 größere Bewegungen je Trade (weitere Stops/Ziele, längere
+  Haltedauer), damit die Gebühr in R klein wird? (Baseline: enge Stops sind netto am teuersten.)
+- Lohnt Schritt 8 auf Strategy01 überhaupt, bevor die Kostenfrage geklärt ist — oder dient
+  er vorerst nur der Pipeline (mit AAPL/MeanReg als Probe)?
+
+## 2026-11-16 — AAPL-Holdout 2026-08 bis 2026-10 ist kontaminiert
+
+Code-Stand: Modul A (Audit, AUDIT.md F1).  |  Daten: AAPL 1h (Yahoo).  |  Kein neuer Lauf.
+
+**Festgestellt:** Holdout 2026-08 bis 2026-10 ist kontaminiert (K aus dem ganzen Jahr
+gewählt, beide Läufe über 12 Monate). Genauer: `main_mean_reg.py` lief mit MeanRegControl
+und MeanRegExtreme über 2025-11 bis 2026-10, und `K = 1.5` wurde aus der Verteilung der
+Tagesrenditen des GANZEN Jahres festgelegt.
+
+**Erkenntnis:** Diese drei Monate taugen nicht mehr als unberührter Holdout für `k`. Jede
+Kennzahl darauf ist in-sample, egal wie der Optimierer später schneidet.
+
+**Neu geladen, UNGESEHEN:** AAPL 1h 2024-11-18 bis 2025-10-31, 1.661 Bars, 239 Handelstage
+(`raw/AAPL-yahoo-1h-2024-11-18_2025-11-01.csv`, sha256 54eb7185…b49849; processed/ 2024-11
+bis 2025-10). Start erst am 18.11.: Yahoo liefert 1h-Bars nur 730 Tage zurück → 2024-11 ist
+ein Teilmonat (9 Handelstage). Geprüft wurde NUR die Integrität: Zeilen roh = processed, keine
+NaN, Zeit streng aufsteigend, keine Überschneidung mit 2025-11, OHLC konsistent, `Adj Close
+== Close`, kein Split, 3 Dividenden, Bar-Starts 09:30–15:30 NY, 236 Tage × 7 Bars + 3
+planmäßige halbe Tage × 3 Bars (2024-11-29, 2024-12-24, 2025-07-03), 11 fehlende Werktage =
+Börsenfeiertage (inkl. 2025-01-09, Staatstrauer). Keine Preise, Kennzahlen, Verteilungen
+oder Strategien darauf angesehen.
+
+**Offene Fragen:**
+- Werden die neuen 11½ Monate Holdout oder Research-Daten? (Spec E3 — Julians Entscheidung.)
+  Bis dahin: nicht laden, nicht plotten, nicht in Tests verwenden.
+
 ## 2026-10-18 — Baseline Strategy01, Jul+Aug 2026
 
 Code-Stand: nach Schritt 7 (analytics).
