@@ -188,6 +188,18 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
    [ ] Danach (vor Schritt 8): Monte-Carlo (monte_carlo/: bootstrap, block_bootstrap, gbm,
        reshuffle — Dateien angelegt, noch leer); Kelly + Optimal-f in analytics/metrics.py
 8. [ ] Optimierung: erst Out-of-Sample (train/test), später Walk-forward
+       — Plan + Entscheidungen E1–E6: Spec.md. Branch feature/step8-optimization.
+       [x] Modul A: Lookahead-/Leakage-Audit (2026-11-16) → AUDIT.md (9 Funde, kein
+           Lookahead) + tests/ (pytest, 30 Tests: Präfix-Tests aller Features,
+           Zufallsstrategie, Kanarienvogel, Engine-Ränder). `python -m pytest tests -v`
+           ⚠ GEBAUT + GETESTET, aber NICHT VERSTANDEN: der Test-Code in tests/ entstand am
+           Stück und ist noch nicht gemeinsam durchgegangen → eigene Station im
+           Code-Durchgang, bevor darauf weitergebaut wird, das Verständnis voraussetzt.
+       [ ] Modul B: 4.1 splits.py (Konzept erklärt 2026-11-16; Code in kleinen Schritten)
+           Vor 4.2: AUDIT.md „Vormerkungen für 4.2" (F2 muss vor dem Optimierer gefixt sein).
+       AAPL 1h 2024-11-18…2025-10-31 am 2026-11-16 nachgeladen, nur Integrität geprüft,
+       UNGESEHEN (kein Lauf, kein Plot). Holdout oder Research: offen (E3) → bis dahin
+       nicht anfassen. Alter Holdout 2026-08…10 ist kontaminiert (research_log.md).
 
 ## Aktueller Stand
 - raw/ enthält BTCUSDT-aggTrades 2026-07 und 2026-08 als ZIP (je ~360 MB, darin je eine
