@@ -22,9 +22,58 @@ Offene Fragen: …
 
 ---
 
+## 2026-11-16 — Lookahead-Audit (erster Anlauf Schritt 8): kein Lookahead, 9 Funde
+
+Nachgetragen 2026-11-21. Der Code dieses Anlaufs (AUDIT.md, tests/, Spec.md) wurde beim
+Neustart von Schritt 8 gelöscht und ist im Branch `archiv/step8-v1` gesichert. Hier steht
+nur, was davon als Wissen bleibt.
+Code-Stand: main 95c75a7.  |  Daten: BTCUSDT 1m Jul+Aug 2026, AAPL 1h 2025-11 bis 2026-10.
+
+**Gemessen:**
+- Präfix-Test (Feature auf den ersten N Bars == erste N Werte auf allen Bars): alle
+  Features kausal. Einzige Abweichung: `bars_left`, und nur bei Schnitten mitten im Tag
+  (die dokumentierte Ausnahme). Eine absichtlich verbotene Spalte `close.shift(-1)` fiel
+  bei jedem Schnitt auf → der Test kann Lookahead erkennen.
+- `attach_5m`: In den Minuten 0–3 einer 5m-Kerze ist die VORIGE Kerze sichtbar, erst ab
+  Minute 4 die eigene.
+- Yahoo: Zeitstempel = Bar-Start, `Adj Close == Close` (unangepasst), kein Split im Zeitraum.
+- Zufallsstrategie ohne Kosten: brutto ≈ 0 (|t| ≈ 1 auf BTC und AAPL).
+- Kanarienvogel auf AAPL 1h: 597 Trades, 89 % Treffer netto, t = 15,2.
+
+**Funde** (Code nicht geändert, Entscheidungen offen):
+
+| Nr. | Fund | Risiko |
+|---|---|---|
+| F1 | AAPL-Holdout 2026-08…10 wurde schon angesehen (Eintrag unten) | hoch (für die Aussagekraft) |
+| F2 | Öffnet die Einstiegs-Bar jenseits des Stops → `ValueError` in `Position._open`. Einzellauf: gut (laut). Parameter-Suche: bricht mittendrin ab | mittel |
+| F3 | Eine am Datenende offene Position fehlt im Trade-Log und im Kontostand (Ende von `run_backtest`) | mittel |
+| F4 | Der Kanarienvogel verliert auf BTC 1m netto (Eintrag unten) → Lookahead-Tests dort nur brutto | mittel |
+| F5 | `add_bars_left` zählt Zeilen statt Börsenkalender; heute folgenlos (nur 2 planmäßige halbe Tage) | niedrig |
+| F6 | Sehr kleiner Stop-Abstand bläht R auf → Zielgrößen in USD, nicht in R | niedrig |
+| F7 | Yahoo: 8 Bars mit Volumen 0; an halben Tagen fehlt die letzte halbe Stunde | niedrig |
+| F8 | Gap über das Ziel wird zum Ziel gefüllt, nicht zum besseren open | niedrig (konservativ) |
+| F9 | Auswahl-Bias: AAPL und die 2 BTC-Monate sind rückblickend gewählt | nur benannt |
+
+**Erkenntnis:**
+1. Die Engine füllt nie in der Signal-Bar: der Schutz durch die Phasen-Reihenfolge hält.
+2. Für den Optimierer zählen die Ränder: F2 und F3 kommen in den Einzelläufen nicht vor,
+   werden aber wahrscheinlich, sobald man in viele Fenster schneidet.
+3. `gross_pnl` enthält die Slippage (sie steckt im Fill-Preis). „Brutto ≈ 0“ für eine
+   Zufallsstrategie gilt deshalb nur mit `slippage_ticks=0`.
+4. MeanRegControl entscheidet am Vorabend für den nächsten Tag → ein frisches
+   Strategie-Objekt am Anfang eines Test-Fensters verpasst dessen ersten Tag.
+
+**Offene Fragen:**
+- F2: Die Order in diesem Fall verwerfen (wie eine von der Börse abgelehnte) und mitzählen?
+  Das ändert Engine-Code → Julians Entscheidung.
+- Ein Präfix-Test mit Stichproben findet seltenen Lookahead nicht sicher: eine absichtlich
+  eingebaute Mutation in `add_swings` änderte nur 4 von 20.443 Swings und rutschte durch.
+  Wie dicht muss der Test im Neubau schneiden?
+
 ## 2026-11-16 — Kanarienvogel auf BTC 1m: perfekte Voraussicht verliert netto
 
-Code-Stand: Modul A (Audit), `tests/control_strategies.py` (Erkundungslauf, kein Repo-Test).
+Code-Stand: Modul A (Audit, erster Anlauf). CheatStrategy aus `tests/control_strategies.py`
+(gelöscht, im Branch `archiv/step8-v1`).
 Daten: BTCUSDT 2026-07 + 2026-08, 89.280 1m-Bars.
 Kosten: Settings(initial_capital=100000.0, qty=1.0, tick_size=0.01, slippage_ticks=10, fee_rate=0.001).
 Strategie: CheatStrategy — KEINE handelbare Strategie. Sie liest absichtlich den Schluss der
@@ -53,7 +102,7 @@ Folge-Bar.
    (Median 6–9 min) und zielt auf 1,3 R; ihre Bewegung je Trade kann größer sein. Die Zahl
    ist eine Größenordnung für die Zeitebene, keine exakte Obergrenze für Strategy01.
 4. Für Tests: „Kanarienvogel muss traumhaft aussehen“ darf auf BTC 1m nicht netto geprüft
-   werden (AUDIT.md F4).
+   werden (Audit-Fund F4).
 
 **Offene Fragen** (Ideen, keine Entscheidungen):
 - Kostenniveau: Wie sähe es mit Futures-Gebühren (Größenordnung 0,02–0,05 %) oder
@@ -65,7 +114,7 @@ Folge-Bar.
 
 ## 2026-11-16 — AAPL-Holdout 2026-08 bis 2026-10 ist kontaminiert
 
-Code-Stand: Modul A (Audit, AUDIT.md F1).  |  Daten: AAPL 1h (Yahoo).  |  Kein neuer Lauf.
+Code-Stand: Modul A (Audit, Fund F1).  |  Daten: AAPL 1h (Yahoo).  |  Kein neuer Lauf.
 
 **Festgestellt:** Holdout 2026-08 bis 2026-10 ist kontaminiert (K aus dem ganzen Jahr
 gewählt, beide Läufe über 12 Monate). Genauer: `main_mean_reg.py` lief mit MeanRegControl
@@ -86,7 +135,7 @@ Börsenfeiertage (inkl. 2025-01-09, Staatstrauer). Keine Preise, Kennzahlen, Ver
 oder Strategien darauf angesehen.
 
 **Offene Fragen:**
-- Werden die neuen 11½ Monate Holdout oder Research-Daten? (Spec E3 — Julians Entscheidung.)
+- Werden die neuen 11½ Monate Holdout oder Research-Daten? (Julians Entscheidung.)
   Bis dahin: nicht laden, nicht plotten, nicht in Tests verwenden.
 
 ## 2026-10-18 — Baseline Strategy01, Jul+Aug 2026

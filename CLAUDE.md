@@ -185,20 +185,16 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
        Kapitel → Prüfung. Am Code nichts ändern; Auffälliges → "Offene Punkte" im Doc.
        Roter Faden: Short 2026-07-02, Absorption 15:35 NY, Signal-Bar 15:36, Fill 15:37,
        Ziel 15:38. Erledigte Stationen: — (noch keine)
-   [ ] Danach (vor Schritt 8): Monte-Carlo (monte_carlo/: bootstrap, block_bootstrap, gbm,
-       reshuffle — Dateien angelegt, noch leer); Kelly + Optimal-f in analytics/metrics.py
+   [ ] Danach: Monte-Carlo (noch nichts gebaut); Kelly + Optimal-f in analytics/metrics.py
 8. [ ] Optimierung: erst Out-of-Sample (train/test), später Walk-forward
-       — Plan + Entscheidungen E1–E6: Spec.md. Branch feature/step8-optimization.
-       [x] Modul A: Lookahead-/Leakage-Audit (2026-11-16) → AUDIT.md (9 Funde, kein
-           Lookahead) + tests/ (pytest, 30 Tests: Präfix-Tests aller Features,
-           Zufallsstrategie, Kanarienvogel, Engine-Ränder). `python -m pytest tests -v`
-           ⚠ GEBAUT + GETESTET, aber NICHT VERSTANDEN: der Test-Code in tests/ entstand am
-           Stück und ist noch nicht gemeinsam durchgegangen → eigene Station im
-           Code-Durchgang, bevor darauf weitergebaut wird, das Verständnis voraussetzt.
-       [ ] Modul B: 4.1 splits.py (Konzept erklärt 2026-11-16; Code in kleinen Schritten)
-           Vor 4.2: AUDIT.md „Vormerkungen für 4.2" (F2 muss vor dem Optimierer gefixt sein).
+       — NEUSTART 2026-11-21 (Monte-Carlo + Optimierung von vorne, in kleinen Schritten).
+         Der erste Anlauf (Spec.md, AUDIT.md, tests/, leere monte_carlo/-Dateien) ist
+         gelöscht und im Branch archiv/step8-v1 gesichert — nur zum Nachschlagen, NICHT
+         darauf aufbauen. Gearbeitet wird weiter auf feature/step8-optimization.
+       Was aus dem ersten Anlauf als WISSEN bleibt: research_log.md, Einträge 2026-11-16
+       (Lookahead-Audit: kein Lookahead, Funde F1–F9; F2 und F3 betreffen den Optimierer).
        AAPL 1h 2024-11-18…2025-10-31 am 2026-11-16 nachgeladen, nur Integrität geprüft,
-       UNGESEHEN (kein Lauf, kein Plot). Holdout oder Research: offen (E3) → bis dahin
+       UNGESEHEN (kein Lauf, kein Plot). Holdout oder Research: offen → bis dahin
        nicht anfassen. Alter Holdout 2026-08…10 ist kontaminiert (research_log.md).
 
 ## Aktueller Stand
