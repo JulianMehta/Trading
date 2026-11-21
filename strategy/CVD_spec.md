@@ -1,4 +1,4 @@
-# strategy_01 — Absorption (Trendfortsetzung)
+# CVD — Absorption (Trendfortsetzung)
 
 Quelle: Strategie-Beschreibung des Users (2026-09-24), präzisiert im Gespräch.
 Diese Datei ist die verbindliche Regel-Grundlage. Jede Regel wird beim Bauen abgehakt.
@@ -127,8 +127,8 @@ Nach jeder 1-min-Bar (Uptrend; Downtrend gespiegelt):
 - [x] processor: Swings 1m + 5m (inkl. CVD-Level) — add_swings(), 2026-09-25
 - [x] processor: BOS + Trend (5m) — add_trend() (Spalten bos, trend), 2026-09-25.
       Gemessen Jul+Aug: ~28 Trendwechsel/Tag; Warm-up nach 4 5m-Kerzen eingeschwungen.
-- [x] strategy_01: Zustandsmaschine (beobachten → Absorption → warten → Entry / Invalidierung)
-      — Strategy01 (OBSERVE/WAIT/IN_TRADE), 2026-09-25. Ausstieg vorerst NUR per
+- [x] CVD-Strategie: Zustandsmaschine (beobachten → Absorption → warten → Entry / Invalidierung)
+      — Klasse CVD (OBSERVE/WAIT/IN_TRADE), 2026-09-25. Ausstieg vorerst NUR per
       16:29-Zwangsschluss. Jul+Aug: 101 Absorptionen, 61 Entries, 40 verworfen.
 - [x] Wochenende: trade_weekends-Parameter (Default False) — 2026-09-26. Getestet:
       True == alter Code, Default = keine Wochenend-Events + Wochentage unverändert.
@@ -182,7 +182,7 @@ Code gegen Spec Punkt für Punkt geprüft: stimmt überein. Drei Folgen, gemesse
    Swings werden nicht wieder aktiviert.
 
 ## Wochenende (Entscheidung 2026-09-26)
-- Nur Mo–Fr (Wochentag in NY-Zeit). Parameter Strategy01(trade_weekends=False).
+- Nur Mo–Fr (Wochentag in NY-Zeit). Parameter CVD(trade_weekends=False).
   Sa/So startet keine Session; Buchführung (1m-Swings, Trend) läuft trotzdem durch.
 - Grund: NY-Session am Wochenende hat ~1/3 Volumen und ~1/3 Spanne (Median/Minute),
   ohne offenen US-Markt keine Bedeutung als Zeitfenster; konsistent mit NQ/ES später.

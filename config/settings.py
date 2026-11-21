@@ -1,6 +1,6 @@
 """Ausfuehrungs-Einstellungen: alles, was einen Trade KOSTET oder seine GROESSE bestimmt.
 
-Nicht hier: Strategie-Parameter (die gehen ueber den Konstruktor, z.B. Strategy01(...)).
+Nicht hier: Strategie-Parameter (die gehen ueber den Konstruktor, z.B. CVD(...)).
 Durch die Trennung laesst sich dieselbe Strategie unter verschiedenen Kosten testen.
 """
 

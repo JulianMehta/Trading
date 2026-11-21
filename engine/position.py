@@ -65,7 +65,7 @@ class Position:
         direction = 1 if self.qty > 0 else -1
         # Schliessen = Gegenrichtung UND genau die offene Menge. Alles andere waere
         # Aufstocken, Teilschliessen oder direktes Umdrehen (LONG -> SHORT = 2 BTC) --
-        # das erzeugt Strategy01 nie, also hier laut abbrechen, statt still einen
+        # das erzeugt die CVD-Strategie nie, also hier laut abbrechen, statt still einen
         # falschen Einstiegspreis weiterzufuehren.
         if fill.side == direction or fill.qty != abs(self.qty):
             raise ValueError(f"{fill} passt nicht zur offenen Position ({self.qty:+} BTC)")

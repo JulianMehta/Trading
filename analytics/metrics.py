@@ -2,8 +2,9 @@
 
 Eingang ist das Trade-Log als DataFrame (pd.DataFrame(position.trades)), direkt aus dem
 Speicher -- NICHT die CSV aus results/, deren Zahlen nur zur Ansicht gerundet sind.
-Hier wird nur gerechnet, nichts gedruckt oder gespeichert; das entscheidet main.py.
-Gebraucht werden nur Spalten des Trade-Logs -> taugt fuer jede Strategie, nicht nur Strategy01.
+Hier wird nur gerechnet, nichts gedruckt oder gespeichert; das entscheidet das main-File
+(main_CVD.py, main_mean_reg.py).
+Gebraucht werden nur Spalten des Trade-Logs -> taugt fuer jede Strategie, nicht nur die CVD-Strategie.
 """
 
 import pandas as pd

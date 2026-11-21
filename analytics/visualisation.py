@@ -1,6 +1,6 @@
 """Grafiken eines Backtests: Funktionen, die eine matplotlib-Figure zurueckgeben.
 
-Hier wird nur gezeichnet, nicht gespeichert -- das entscheidet main.py (fig.savefig).
+Hier wird nur gezeichnet, nicht gespeichert -- das entscheidet das main-File (fig.savefig).
 Die Figure entsteht direkt ueber Figure() statt ueber pyplot (plt): pyplot merkt sich jede
 Grafik global, bis man sie von Hand schliesst; eine direkt erzeugte Figure ist ein
 normales Objekt und wird wie jedes andere automatisch aufgeraeumt.

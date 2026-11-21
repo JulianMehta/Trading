@@ -1,6 +1,6 @@
-"""strategy_01 -- Absorption (Trendfortsetzung).
+"""CVD -- Absorption (Trendfortsetzung).
 
-Verbindliche Regeln: strategy/strategy_01_spec.md. Hier steckt NUR die Zustandsmaschine.
+Verbindliche Regeln: strategy/CVD_spec.md. Hier steckt NUR die Zustandsmaschine.
 Alles, was sich aus den Bars allein berechnen laesst (NY-Zeit, Swings, 5m-Trend), kommt
 fertig als Spalte aus data/processor.py (siehe required_columns).
 
@@ -64,7 +64,7 @@ def breaks_out(bar, ref: float, direction: int) -> bool:
     return bar.close < ref and bar.prev_close >= ref
 
 
-class Strategy01(Strategy):
+class CVD(Strategy):
     required_columns = [
         "timestamp", "time_ny", "high", "low", "close", "prev_close", "cvd_high", "cvd_low",
         "low_5m_so_far", "high_5m_so_far",  # Stop: Extrem der 5m-Kerze der Absorption
@@ -75,7 +75,7 @@ class Strategy01(Strategy):
     ]
 
     def __init__(self, tick_size: float, reward_risk: float = 1.3, trade_weekends: bool = False):
-        # tick_size OHNE Default: kommt aus den Settings (main.py) -- so kann der Stop-Abstand
+        # tick_size OHNE Default: kommt aus den Settings (main_CVD.py) -- so kann der Stop-Abstand
         # nie still von dem Instrument abweichen, das die Engine handelt.
         self.tick_size = tick_size
         # Ziel = reward_risk x Stop-Abstand; ausrechnen tut es die Engine vom echten Fill aus.

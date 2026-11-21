@@ -16,7 +16,7 @@ from config.settings import AAPL_SETTINGS, Settings
 from data.loader import load_bars
 from data.processor import add_bars_left, add_day_log_return, add_day_open, add_day_vol, add_ny_time
 from engine.engine import run_backtest
-from main import format_table
+from main_CVD import format_table
 from strategy.mean_reg_control import MeanRegControl
 from strategy.mean_reg_extreme import MeanRegExtreme
 

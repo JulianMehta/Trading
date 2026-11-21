@@ -54,7 +54,7 @@ def add_5m_so_far(bars: pd.DataFrame) -> pd.DataFrame:
     bars = bars.copy()
     # Tief/Hoch der LAUFENDEN 5m-Kerze, nur bis EINSCHLIESSLICH dieser 1m-Bar. Anders als
     # attach_5m (nur fertige Kerzen) ist das die halbe Kerze "so weit bekannt" -- fuer den
-    # Stop von strategy_01, falls der Entry noch in der Kerze der Absorption liegt.
+    # Stop der CVD-Strategie, falls der Entry noch in der Kerze der Absorption liegt.
     # cummin/cummax laufen nur vorwaerts durch die Gruppe -> kein Blick in die Zukunft.
     bucket = bars["timestamp"].dt.floor("5min")
     bars["low_5m_so_far"] = bars.groupby(bucket)["low"].cummin()
@@ -211,7 +211,7 @@ def add_swings(bars: pd.DataFrame) -> pd.DataFrame:
     bars["swing_high_cvd"] = np.maximum(prev["cvd_high"], bars["cvd_high"]).where(is_high & same_cvd_day)
     bars["swing_low_cvd"] = np.minimum(prev["cvd_low"], bars["cvd_low"]).where(is_low & same_cvd_day)
     # Beginn des Musters (erste Kerze der vorigen Gruppe): damit man pruefen kann, ob
-    # ein Swing KOMPLETT in einem Zeitfenster liegt (strategy_01: nur Session-Swings).
+    # ein Swing KOMPLETT in einem Zeitfenster liegt (CVD-Strategie: nur Session-Swings).
     bars["swing_start"] = prev["start"].where(is_high | is_low)
     return bars
 

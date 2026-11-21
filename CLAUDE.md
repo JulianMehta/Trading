@@ -106,7 +106,7 @@ Wo liegen die BARS? → in processed/, als ZWEITE Datei neben dem Trade-Parquet.
 - Getter-Aufruf: `python -m data_getter.getter` (Symbol + Monate als Konstanten unten im File).
 
 ## Datei-Landkarte (Ziel — wächst mit; NICHT alle Files sofort füllen)
-- main.py                     Einstieg: verdrahtet config + Daten + Strategie + Engine + analytics.
+- main_CVD.py                 Einstieg: verdrahtet config + Daten + Strategie + Engine + analytics.
 - config/paths.py             Pfad-Konstanten (raw/, processed/, manifest.csv) + processed_path()
                               (Parquet-Dateinamen; cleaner schreibt, loader liest → EINE Stelle).
 - config/settings.py          Startgeld, Slippage, Instrument-Defs. Konstanten / dataclass.
@@ -117,7 +117,7 @@ Wo liegen die BARS? → in processed/, als ZWEITE Datei neben dem Trade-Parquet.
                               Spalte. load_trades erst, wenn gebraucht (VPIN/Tick).
 - data/processor.py           Feature-Berechnung zur Laufzeit (add_cvd() …). Strategie-spezifisch.
 - strategy/base.py            Abstrakte Basisklasse (ABC): generate_signal() + required_columns.
-- strategy/strategy_01.py     Erste konkrete Strategie, erfüllt den base-Vertrag.
+- strategy/CVD.py             Erste konkrete Strategie (Klasse CVD), erfüllt den base-Vertrag.
 - engine/engine.py            row-by-row Loop; validiert Column-Contract; treibt den Fluss unten.
 - engine/orders.py            Signal → genormte Order (dataclass).
 - engine/execution.py         Fill simulieren (Slippage, überhaupt füllbar?).
@@ -132,7 +132,7 @@ Wo liegen die BARS? → in processed/, als ZWEITE Datei neben dem Trade-Parquet.
 - results/                    Ausgaben eines Laufs: strategy01_report.txt (Konfiguration +
                               Kennzahlen, wortgleich zum Terminal), _trades.csv/_events.csv
                               (Zeiten auch in NY), _equity.png, _r.png, _day_<Datum>.png.
-                              Per `python main.py` jederzeit neu erzeugbar → nicht in git.
+                              Per `python main_CVD.py` jederzeit neu erzeugbar → nicht in git.
 - research_log.md             DAUERHAFTE Ergebnis-Doku (in git): pro wichtigem Lauf Datum,
                               Konfiguration, Kernzahlen, Erkenntnis, offene Fragen. Neue
                               Ergebnisse gehören DORT hin, nicht in diese Datei.
@@ -146,7 +146,7 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
 2. [x] cleaner.py: raw-ZIP → processed-Trade-Parquet, daraus 1-min-Bar-Parquet
 3. [x] loader.py + engine-Grundgerüst: Parquet laden, row-by-row Loop
 4. [x] processor.py: erstes Feature (CVD)
-5. [x] base.py + strategy_01.py + Column-Contract-Validierung (gebaut + getestet
+5. [x] base.py + CVD.py + Column-Contract-Validierung (gebaut + getestet
        2026-09-25; gemeinsam durchgegangen + verstanden 2026-09-26)
 6. [x] orders.py + execution.py + position.py — in Teilschritten (fertig 2026-10-11):
        [x] 6a config/settings.py (2026-09-26)
@@ -161,7 +161,7 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
            [x] 6e-1 Vertrag: Signal (Ziel-Richtung, Stop, Faktor) aus generate_signal(bar,
                 position); Engine Phase 1b = Stop/Ziel — gebaut + getestet + verstanden
                 2026-10-11
-           [x] 6e-2 Strategy01: Stop aus 5m-Kerze der Absorption (Faktor 1,3); Ausstieg
+           [x] 6e-2 CVD-Strategie: Stop aus 5m-Kerze der Absorption (Faktor 1,3); Ausstieg
                 erkennen (position.qty == 0 → OBSERVE) → mehrere Trades pro Tag
                 — gebaut + getestet + verstanden 2026-10-11
            [x] 6e-3 Trade-Log: R + Ausstiegsgrund (Stop/Ziel/Zwangsschluss)
@@ -171,7 +171,7 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
 7. [x] analytics/ — in Teilschritten, alle gebaut + getestet + verstanden 2026-10-18:
        [x] 7a metrics: trade_stats + stats_table (gesamt/long/short/je Monat)
        [x] 7b metrics: equity_curve, drawdown, daily_pnl, sharpe, account_stats
-       [x] 7c main.py: report() + format_table() → Terminal + results/strategy01_report.txt
+       [x] 7c main_CVD.py: report() + format_table() → Terminal + results/strategy01_report.txt
        [x] 7d visualisation: plot_equity (Konto netto/brutto + Drawdown) — matplotlib
        [x] 7e visualisation: plot_r_histogram (R-Verteilung brutto/netto)
        [x] 7f visualisation: plot_trade_day (ein Tag: Preis + Trades + CVD, NY-Zeit)
@@ -198,6 +198,10 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
        nicht anfassen. Alter Holdout 2026-08…10 ist kontaminiert (research_log.md).
 
 ## Aktueller Stand
+- 2026-11-21 umbenannt: main.py → main_CVD.py, strategy/strategy_01.py → strategy/CVD.py,
+  Klasse Strategy01 → CVD, strategy_01_spec.md → CVD_spec.md. Nur die Ergebnis-Dateien
+  strategy01_* heißen weiter so. Ältere Commits, research_log.md (Einträge vor 2026-11-21)
+  und der Branch archiv/step8-v1 nutzen noch die alten Namen.
 - raw/ enthält BTCUSDT-aggTrades 2026-07 und 2026-08 als ZIP (je ~360 MB, darin je eine
   CSV mit ~2,07 GB) + .CHECKSUM, per getter.py geladen und verifiziert. Beide stehen im
   manifest.csv. Die alte manuell geladene CSV ist gelöscht → raw/ ist einheitlich.
@@ -218,14 +222,14 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
 ## Status
 - Schritte 0–7 fertig, getestet und verstanden (Stand 2026-10-18). Offen: Schritt 8
   (Optimierung). engine/portfolio.py bleibt leer.
-- ERGEBNISSE stehen ab 2026-10-18 in research_log.md (Baseline Strategy01 Jul+Aug dort).
+- ERGEBNISSE stehen ab 2026-10-18 in research_log.md (Baseline der CVD-Strategie Jul+Aug dort).
   Die Ergebnis-Zahlen unten in den Schritt-Notizen sind Bau-Historie.
 - Conda-Env `trading` läuft (getestet mit `conda run -n trading`). requests + pyarrow
   am 2026-09-22 per pip nachinstalliert (pandas kam ebenfalls über pip); matplotlib 3.11
   am 2026-10-18 per pip.
-- Schritt 3 gebaut + getestet: data/loader.py, engine/engine.py (Grundgerüst), main.py
-  (`python main.py`). Verstanden und abgehakt.
-- Schritt 4 gebaut + getestet: data/processor.py mit add_delta(), add_cvd(); in main.py
+- Schritt 3 gebaut + getestet: data/loader.py, engine/engine.py (Grundgerüst), main_CVD.py
+  (`python main_CVD.py`). Verstanden und abgehakt.
+- Schritt 4 gebaut + getestet: data/processor.py mit add_delta(), add_cvd(); in main_CVD.py
   eingebunden. Verstanden und abgehakt.
   - processor-Funktionen geben eine KOPIE zurück (keine versteckten Nebenwirkungen).
   - CVD wird TÄGLICH um 00:00 UTC zurückgesetzt (groupby Tag + cumsum) → Wert hängt nicht
@@ -234,32 +238,32 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
     == erste N Werte des Features auf allen Bars.
 - Schritt 5 gebaut + getestet (2026-09-25), Durchsicht mit User 2026-09-26 → abgehakt:
   engine.validate_columns (Column-Contract), run_backtest(bars, strategy),
-  strategy/strategy_01.py (Zustandsmaschine OBSERVE/WAIT/IN_TRADE + Event-Log
-  strategy.events), main.build_features() (verdrahtet die processor-Kette).
+  strategy/CVD.py (Zustandsmaschine OBSERVE/WAIT/IN_TRADE + Event-Log
+  strategy.events), main_CVD.build_features() (verdrahtet die processor-Kette).
   Tests (Scratchpad, nicht im Repo): 12 Szenarien + Mutationstest, Zusammenspiel auf
   Jul+Aug inkl. Präfix-Test über die ganze Kette und Start-Monat-Unabhängigkeit.
-  Offene Annahmen + Wochenend-Frage: strategy_01_spec.md ("BITTE BESTÄTIGEN").
+  Offene Annahmen + Wochenend-Frage: CVD_spec.md ("BITTE BESTÄTIGEN").
   - Signal = ZIEL-Position: LONG=1, FLAT=0, SHORT=-1 (Konstanten in base.py). Short erlaubt.
     Seit 6e-1 ist das Signal eine dataclass (base.Signal): target + bei Einstieg stop + reward_risk.
-  - Parameter über __init__ (z.B. Strategy01(threshold=…)) → später Optimierung.
+  - Parameter über __init__ (z.B. CVD(threshold=…)) → später Optimierung.
   - Strategie sieht nur die aktuelle Bar; Vergangenheit kommt als processor-Feature.
-- strategy_01 = Absorption (Trendfortsetzung, BOS/Swings auf 5m+1m, NY-Session).
-  VERBINDLICHE Spezifikation + Bau-Checkliste: strategy/strategy_01_spec.md — vor jeder
-  Arbeit an strategy_01 lesen, erledigte Punkte dort abhaken.
+- CVD-Strategie (Klasse CVD) = Absorption (Trendfortsetzung, BOS/Swings auf 5m+1m, NY-Session).
+  VERBINDLICHE Spezifikation + Bau-Checkliste: strategy/CVD_spec.md — vor jeder
+  Arbeit an der CVD-Strategie lesen, erledigte Punkte dort abhaken.
   Exhaustion (Preis ↑/↓, CVD nicht) ist eine spätere, eigene Strategie.
-- processor-Features für strategy_01 (2026-09-25, gebaut + getestet): add_cvd_wicks()
+- processor-Features für die CVD-Strategie (2026-09-25, gebaut + getestet): add_cvd_wicks()
   (cvd_open/high/low), add_ny_time() (Spalte time_ny), resample_5m() (eigener 5m-DataFrame
   mit known_at = Start + 4 min), attach_5m() (merge_asof, Präfix m5_; einzige Stelle, an
   der 5m-Features auf 1m kommen), add_swings() (Dojis überbrückt, swing_start),
   add_trend() (bos, trend). Täglicher CVD reicht (Levels nur aus der Session).
   2026-09-26: add_prev_close() (Entry nur bei FRISCHEM 1m-Durchbruch, Annahme 4) und
-  Strategy01(trade_weekends=False) → nur Mo–Fr. Annahmen 1–6 in der Spec bestätigt.
+  CVD(trade_weekends=False) → nur Mo–Fr. Annahmen 1–6 in der Spec bestätigt.
 - Engine = Funktion run_backtest(bars, strategy, settings). Phasen pro Bar: (1) die
   pending_order aus der VORIGEN Bar per fill_at_open zum open füllen (Slippage gegen uns,
   Gebühr), Position aus dem FILL nachführen; (1b, seit 6e-1) Stop/Ziel per
   fill_stop_or_target; (2) dann strategy.generate_signal(bar, position) auf die fertige Bar; make_order macht aus Ziel − Ist die Order (None, wenn schon am Ziel).
   Das Lookahead-Verbot steckt in dieser Reihenfolge. itertuples (Jul+Aug ~0,2 s).
-  Seit 6e-2 liefert Strategy01 Stop + Faktor 1,3 → Ausstieg per Stop/Ziel, sonst 16:29.
+  Seit 6e-2 liefert die CVD-Strategie Stop + Faktor 1,3 → Ausstieg per Stop/Ziel, sonst 16:29.
 - Schritt 6a/6b (2026-09-26): Settings = @dataclass(frozen=True) (100.000 USD, 1 BTC fix,
   Tick 0,01, Slippage 10 Ticks, Gebühr 0,10 % Spot). Getestet (Scratchpad): 26 Tests inkl.
   neue vs. alte Engine (gleiche Fills/Zeiten, Preis genau ±0,10) + 3 Mutationen.
@@ -269,7 +273,7 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
   nichts; Test an Bar mit close ≠ nächstem open bzw. über den Zeitstempel prüfen.
 - Schritt 6c (2026-10-11, verstanden + abgehakt): engine/position.py = Trade (@dataclass) +
   Position (qty mit Vorzeichen, Einstieg gemerkt; balance ändert sich NUR beim Schließen
-  → balance = Start + Σ net_pnl). Aufstocken/Umdrehen → ValueError (Strategy01 tut das nie).
+  → balance = Start + Σ net_pnl). Aufstocken/Umdrehen → ValueError (die CVD-Strategie tut das nie).
   run_backtest gibt jetzt die Position zurück (statt Fill-Liste). Getestet (Scratchpad):
   17 Unit-Tests + 4 Mutationen, alt vs. neu Jul+Aug (86 Fills = 43 Trades, Preise streng
   gleich), 1 Trade von Hand nachgerechnet.
@@ -278,16 +282,16 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
 - Schritt 6d (2026-10-11, verstanden + abgehakt): execution.fill_stop_or_target(bar, qty, stop,
   target, settings) → Fill | None. Stop zuerst; Stop: Berühren reicht, Gap → open, Slippage
   gegen uns. Ziel: Preis muss DURCH, genau zum Ziel, keine Slippage. Gebühr zentral in
-  make_fill (auch fill_at_open nutzt sie; Ergebnis main.py unverändert). Getestet: 14
+  make_fill (auch fill_at_open nutzt sie; Ergebnis main_CVD.py unverändert). Getestet: 14
   Unit-Tests + 6 Mutationen (Scratchpad).
 - Schritt 6e-1 (2026-10-11, verstanden + abgehakt): Signal reist als Order (stop, reward_risk) bis
   zum Fill; Position._open prüft (Stop+Faktor nur zusammen, Stop auf Verlustseite, sonst
   ValueError) und setzt Ziel = Fill ± Faktor × |Fill − Stop|. Engine Phase 1b nach Phase 1
-  (Stop greift schon in der Einstiegs-Bar; Ausstieg zum open hat Vorrang). Strategy01 nur
+  (Stop greift schon in der Einstiegs-Bar; Ausstieg zum open hat Vorrang). CVD-Strategie nur
   formal umgestellt (Signal(...), position ungenutzt) → Ergebnis Jul+Aug unverändert.
   Getestet: 16 Engine-Tests mit Skript-Strategie auf künstlichen Bars + 6 Mutationen.
 - Schritt 6e-2 (2026-10-11, verstanden + abgehakt): processor add_5m_so_far (low/high_5m_so_far =
-  cummin/cummax in der laufenden 5m-Kerze). Strategy01(tick_size, reward_risk=1.3,
+  cummin/cummax in der laufenden 5m-Kerze). CVD(tick_size, reward_risk=1.3,
   trade_weekends=False) — tick_size ohne Default, main gibt settings.tick_size. Stop =
   Extrem der Absorptions-5m-Kerze bis Entry-Minute ∓ 1 Tick; Stop jenseits des Schlusskurses
   → "verworfen: Stop jenseits des Einstiegs" (vom User bestätigt). Ausstiegs-Prüfung
@@ -298,7 +302,7 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
   Trade-Log, Präfix-Test ganze Kette, gezielter 16:29-Test, 6 Mutationen.
 - Schritt 6e-3 (2026-10-11, verstanden + abgehakt): Fill.reason ("signal" = Order zum open,
   "stop", "ziel"), gesetzt in execution.make_fill-Aufrufern. Trade + exit_reason, stop,
-  target, gross_r, net_r (Risiko = |Einstieg − Stop| × Menge; ohne Stop None). main.py zeigt
+  target, gross_r, net_r (Risiko = |Einstieg − Stop| × Menge; ohne Stop None). main_CVD.py zeigt
   Ausstiegsgründe + Ø R. Jul+Aug: stop 60, ziel 48, signal 6; Ø brutto +0,03 R, netto
   −1,78 R. Gebühren in R: Median 1,45, Mittel 1,81, max 10,5 (Stop 12 USD; 20 Trades mit
   Stop < 50 USD). Getestet: 8 Unit-Tests + jeder Trade nachgerechnet + 5 Mutationen.
@@ -311,7 +315,7 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
   für Minute nachgerechnet — Level, Absorption, Stop, frischer Durchbruch, Fill, Ziel, Ausstieg.
 - Schritt 7 (2026-10-18, verstanden + abgehakt): analytics. Grundsätze: Eingang = Trade-Log
   als DataFrame IM SPEICHER (nicht die gerundete CSV); metrics rechnet nur, visualisation
-  zeichnet nur, main.py entscheidet, was wohin gespeichert wird; strategie-neutral (nur
+  zeichnet nur, main_CVD.py entscheidet, was wohin gespeichert wird; strategie-neutral (nur
   Trade-Log-/Bar-Spalten). Entscheidungen, die Ergebnisse sonst still schönrechnen:
   - equity_curve beginnt mit dem Startkapital zum ersten Bar-Zeitstempel (sonst sieht der
     Drawdown einen Verlust im ERSTEN Trade nicht); Kontostand zum Ausstiegszeitpunkt.
@@ -322,10 +326,10 @@ Fluss pro Bar: Strategie → SIGNAL → orders (Order) → execution (FILL, mit 
   Technik: Figure() direkt statt pyplot (kein globaler Zustand, kein plt.close nötig);
   Zeitachse im Tages-Chart braucht tz=NY in Locator UND Formatter (sonst UTC-Beschriftung);
   pandas 3: formatierte Text-Zeilen nicht nachträglich per .loc überschreiben (Arrow-Strings)
-  → Tabelle zeilenweise neu bauen (main.format_table). Farben nach Rolle: netto blau,
+  → Tabelle zeilenweise neu bauen (main_CVD.format_table). Farben nach Rolle: netto blau,
   brutto orange, Stop rot / Ziel grün nur mit Text. Histogramm-Fächer um ¼ R zentriert
   (Stop bei −1,0006 R steht über −1).
   Getestet (Scratchpad): je Teilschritt Mini-Log von Hand + Randfälle + Mutationen
-  (7a: 7, 7b: 8, 7f: 3, alle gefangen); echter Lauf: Zahlen == altes main.py, letzter
+  (7a: 7, 7b: 8, 7f: 3, alle gefangen); echter Lauf: Zahlen == alte Version von main_CVD.py, letzter
   Equity-Wert == position.balance, Σ daily == Σ net_pnl, 62 Tage, Linien/Zählungen in den
   Grafiken == Daten, Bericht-Datei == Terminal-Ausgabe.

@@ -1,6 +1,6 @@
 """Einstieg: verdrahtet Daten + Features + Strategie + Engine + analytics.
 
-Aufruf aus dem Projekt-Root:  python main.py
+Aufruf aus dem Projekt-Root:  python main_CVD.py
 """
 
 import pandas as pd
@@ -14,7 +14,7 @@ from data.loader import load_bars
 from data.processor import (add_5m_so_far, add_cvd_wicks, add_ny_time, add_prev_close,
                             add_swings, add_trend, attach_5m, resample_5m)
 from engine.engine import run_backtest
-from strategy.strategy_01 import Strategy01
+from strategy.CVD import CVD
 
 SYMBOL = "BTCUSDT"
 MONTHS = [(2026, 7), (2026, 8)]
@@ -24,7 +24,7 @@ MONTHS = [(2026, 7), (2026, 8)]
 PLOT_DAY = "2026-07-02"
 PLOT_WINDOW = ("09:30", "16:30")
 
-# 5m-Spalten, die strategy_01 auf den 1m-Bars braucht (dort mit Praefix m5_).
+# 5m-Spalten, die die CVD-Strategie auf den 1m-Bars braucht (dort mit Praefix m5_).
 M5_COLUMNS = ["trend", "swing_high", "swing_high_cvd", "swing_low", "swing_low_cvd", "swing_start"]
 
 
@@ -56,7 +56,7 @@ def format_table(table: pd.DataFrame) -> str:
     return pd.DataFrame.from_dict(rows, orient="index").to_string()
 
 
-def report(bars: pd.DataFrame, settings: Settings, strategy: Strategy01,
+def report(bars: pd.DataFrame, settings: Settings, strategy: CVD,
            trades: pd.DataFrame, events: pd.DataFrame) -> str:
     # Der ganze Bericht als EIN Text: main druckt ihn und speichert ihn wortgleich.
     # Der Kopf haelt fest, WOMIT die Zahlen entstanden sind -- ohne ihn ist "-15.640 USD"
@@ -64,10 +64,10 @@ def report(bars: pd.DataFrame, settings: Settings, strategy: Strategy01,
     start, end = bars["timestamp"].iloc[0], bars["timestamp"].iloc[-1]
     months = ", ".join(f"{year}-{month:02d}" for year, month in MONTHS)
     lines = [
-        f"Backtest Strategy01 auf {SYMBOL} -- Lauf vom {pd.Timestamp.now():%Y-%m-%d %H:%M} (lokal)",
+        f"Backtest CVD auf {SYMBOL} -- Lauf vom {pd.Timestamp.now():%Y-%m-%d %H:%M} (lokal)",
         f"Daten:     {months} | {len(bars):,} Bars | {start:%Y-%m-%d %H:%M} bis {end:%Y-%m-%d %H:%M} UTC",
         f"Kosten:    {settings}",  # eine dataclass schreibt sich selbst als Settings(...)
-        f"Strategie: Strategy01(tick_size={strategy.tick_size}, reward_risk={strategy.reward_risk}, "
+        f"Strategie: CVD(tick_size={strategy.tick_size}, reward_risk={strategy.reward_risk}, "
         f"trade_weekends={strategy.trade_weekends})",
         "",
         "--- Konto ---",
@@ -121,7 +121,7 @@ if __name__ == "__main__":
     settings = Settings()
     # Fuer JEDEN Lauf ein neues Objekt: es behaelt seinen Zustand. tick_size aus den
     # Settings, damit Stop-Abstand und Engine dasselbe Instrument meinen.
-    strategy = Strategy01(tick_size=settings.tick_size)
+    strategy = CVD(tick_size=settings.tick_size)
     position = run_backtest(bars, strategy, settings)
 
     trades = pd.DataFrame(position.trades)
