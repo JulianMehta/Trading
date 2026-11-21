@@ -17,6 +17,11 @@ wichtigem Lauf), nicht in diese Datei.
 - Wenn ich etwas nicht verstehe: anhalten, nicht auf Unverstandenem weiterbauen.
   (Ich habe schon einmal allen Code gelöscht, weil ich ihn nicht verstand.)
 
+## Git
+- Am Ende jeder Session committen, ohne extra nachzufragen.
+- Nach jedem abgeschlossenen Schritt pushen. Hat eine Session viele wichtige Änderungen,
+  auch früher pushen.
+
 ## Ziel
 - Backtesting-Engine für Orderflow-Strategien. EIN Instrument, event-driven.
 - Zweck: research-fundierte Orderflow-Hypothesen sauber testen (Richtung OFI/VPIN).
