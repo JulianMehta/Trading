@@ -1,0 +1,7 @@
+# Python 3.11. Exact versions: the results in research_log.md were produced with these.
+pandas==3.0.5
+numpy==2.4.6
+pyarrow==25.0.1
+matplotlib==3.11.2
+requests==2.34.2
+yfinance==1.7.0
