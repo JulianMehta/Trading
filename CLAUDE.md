@@ -113,8 +113,33 @@ wichtigem Lauf), nicht in diese Datei.
        [ ] 9c gbm
        [ ] 9d reshuffle
 10. [ ] GitHub-Veröffentlichung vorbereiten, damit auch andere die Engine nutzen können
+       — v0.1 veröffentlicht 2026-12-21 (Tag v0.1.0: README englisch, MIT-Lizenz,
+         requirements.txt/environment.yml). Vorgezogen vor 8/9. Entscheidung 2026-12-21:
+         erst eine benutzbare Version, Rest später (Liste unten). Haken erst, wenn die Liste
+         abgearbeitet ist.
 
 Mit Schritt 10 ist das Projekt erstmal fertig (bis Januar 2027).
 Doku erst, wenn alles komplett fertig ist. Ein Gerüst steht schon im Claude Doc
 "Trading-Engine — Code & Datenfluss" (noch kein Kapitel geschrieben):
 https://claude.ai/code/artifact/8bdbadd3-3f41-41a9-8a5c-13f68310efa8
+Ausnahme: README.md (v0.1). Wer Bedienung, Datenformat oder Strategie-Vertrag ändert,
+pflegt die README mit — sie ist das Erste, was Fremde lesen.
+
+## Offen nach v0.1 (Review 2026-12-21)
+Bewusst NICHT in v0.1. Stehen als "Known limitations" in der README — beim Erledigen dort
+mit austragen.
+- Tests + CI (GitHub Actions, auf kleinen künstlichen Bars → ohne Download).
+- Binance vor 2025: Zeitstempel in MILLIsekunden (ab 2025 Mikrosekunden). v0.1 weist sie
+  laut ab (getter + cleaner) → später umrechnen statt abweisen.
+- LONG→SHORT direkt: make_order erzeugt Menge 2, Position.apply_fill wirft ValueError.
+  Unterstützen (schliessen + eröffnen) oder im Vertrag (base.py) verbieten.
+- F2 / F3 aus research_log.md (Gap über den Stop beim Einstieg; offene Position am Datenende).
+- resample_5m bricht bei fehlenden Minuten ab (illiquide Paare).
+- Equity nur bei Trade-Ende → Drawdown in offenen Trades unsichtbar (mark-to-market fehlt).
+- Kommandozeilen-Argumente statt SYMBOL/MONTHS fest in getter, cleaner, main-Dateien.
+- Kleine Demo über Binance-TAGESdateien (statt 720 MB Download zum Ausprobieren).
+- format_table von main_CVD nach analytics/ (main_mean_reg importiert sie aus main_CVD).
+- "BTC" in Engine-Kommentaren verallgemeinern; leeres portfolio.py erklären; Namen
+  mean_reg (→ mean_rev?) und data/ (enthält Code, nicht Daten) überdenken.
+- Yahoo gibt 1h-Bars nur ~730 Tage zurück → AAPL-Beispiel nur bis ~Ende 2027 nachladbar.
+- Code-Kommentare und Ausgaben auf Englisch? (offen)
