@@ -25,7 +25,8 @@ def make_order(signal: Signal, position: float, settings: Settings) -> Order | N
     # Ziel in BTC minus Ist in BTC = was zu tun ist. Beispiele mit qty = 1:
     #   FLAT -> LONG:   1 - 0 = +1  -> 1 BTC kaufen
     #   LONG -> FLAT:   0 - 1 = -1  -> 1 BTC verkaufen
-    #   LONG -> SHORT: -1 - 1 = -2  -> 2 BTC verkaufen (schliessen UND umdrehen, ohne Sonderfall)
+    #   LONG -> SHORT: -1 - 1 = -2  -> 2 BTC verkaufen (schliessen UND umdrehen). ACHTUNG:
+    #   Position.apply_fill lehnt das ab (ValueError) -- Strategien muessen erst FLAT gehen.
     # Ist in BTC (nicht als Richtung), weil ab Schritt 6d auch ein Stop-Fill den Bestand
     # aendert -- und ein Fill kennt Mengen, keine Richtungen.
     change = signal.target * settings.qty - position

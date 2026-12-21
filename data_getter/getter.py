@@ -97,6 +97,14 @@ def append_to_manifest(symbol: str, year: int, month: int,
 
 
 def download_month(symbol: str, year: int, month: int) -> None:
+    # Binance hat die Zeitstempel der Spot-Daten zum 01.01.2025 von Millisekunden auf
+    # Mikrosekunden umgestellt (README von binance-public-data). Der cleaner versteht nur
+    # Mikrosekunden -> aeltere Monate hier abweisen, BEVOR 360 MB umsonst geladen werden.
+    if year < 2025:
+        raise ValueError(
+            f"{symbol} {year}-{month:02d}: Binance-Daten vor 2025 haben Millisekunden-Zeitstempel "
+            "-- in dieser Version nicht unterstuetzt (erst ab 2025-01)."
+        )
     name = file_name(symbol, year, month)
     zip_path = RAW_DIR / name
     checksum_path = RAW_DIR / (name + ".CHECKSUM")

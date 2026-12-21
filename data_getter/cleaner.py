@@ -56,7 +56,20 @@ TRADES_SCHEMA = pa.schema([
 CHUNK_ROWS = 1_000_000
 
 
+# Unter dieser Zahl sind es Millisekunden, keine Mikrosekunden: 2025 in Mikrosekunden seit
+# 1970 ~ 1,7 * 10**15, in Millisekunden ~ 1,7 * 10**12. Die Grenze liegt sicher dazwischen.
+MIN_MICROSECONDS = 10**15
+
+
 def clean_chunk(raw: pd.DataFrame) -> pd.DataFrame:
+    # Binance-Dateien vor 2025 zaehlen in Millisekunden (s. getter.download_month). Mit
+    # unit="us" gelesen landeten sie still im Januar 1970 -- die Zeit liefe trotzdem
+    # aufsteigend, keine andere Pruefung wuerde anschlagen. Deshalb hier laut abbrechen.
+    if raw["timestamp"].min() < MIN_MICROSECONDS:
+        raise ValueError(
+            "Zeitstempel in Millisekunden statt Mikrosekunden -- Binance-Daten vor 2025 "
+            "werden in dieser Version nicht unterstuetzt."
+        )
     return pd.DataFrame({
         # Binance liefert Mikrosekunden seit 1970 -- ohne unit="us" kaeme ein falsches Datum.
         "timestamp": pd.to_datetime(raw["timestamp"], unit="us", utc=True),
@@ -264,4 +277,9 @@ if __name__ == "__main__":
         clean_month(SYMBOL, year, month)
 
     # Aktien von Yahoo: EINE raw-CSV fuer den ganzen Zeitraum (s. yahoo_getter.py).
-    clean_yahoo_bars(RAW_DIR / raw_name("AAPL", "2025-11-01", "2026-11-01", "1h"), "AAPL", "1h")
+    # Optional: wer nur BTC will, hat diese Datei nicht -> Hinweis statt Absturz.
+    yahoo_raw = RAW_DIR / raw_name("AAPL", "2025-11-01", "2026-11-01", "1h")
+    if yahoo_raw.exists():
+        clean_yahoo_bars(yahoo_raw, "AAPL", "1h")
+    else:
+        print(f"[skip] {yahoo_raw.name} fehlt -- fuer AAPL erst python -m data_getter.yahoo_getter laufen lassen.")

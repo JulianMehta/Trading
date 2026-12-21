@@ -92,9 +92,9 @@ def make_figures(bars: pd.DataFrame, settings: Settings, trades: pd.DataFrame) -
     equity_net = equity_curve(trades, settings.initial_capital, start)
     equity_gross = equity_curve(trades, settings.initial_capital, start, "gross_pnl")
     return {
-        "strategy01_equity.png": plot_equity(equity_net, equity_gross),
-        "strategy01_r.png": plot_r_histogram(trades),
-        f"strategy01_day_{PLOT_DAY}.png": plot_trade_day(bars, trades, PLOT_DAY, *PLOT_WINDOW),
+        "cvd_equity.png": plot_equity(equity_net, equity_gross),
+        "cvd_r.png": plot_r_histogram(trades),
+        f"cvd_day_{PLOT_DAY}.png": plot_trade_day(bars, trades, PLOT_DAY, *PLOT_WINDOW),
     }
 
 
@@ -109,9 +109,9 @@ def save_results(trades: pd.DataFrame, events: pd.DataFrame, report_text: str,
     events = events.copy()
     events["timestamp_ny"] = events["timestamp"].dt.tz_convert("America/New_York")
     # Nur fuer die Ansicht gerundet (sonst steht da -164.1999999999971); gerechnet wird ungerundet.
-    trades.to_csv(RESULTS_DIR / "strategy01_trades.csv", index=False, float_format="%.4f")
-    events.to_csv(RESULTS_DIR / "strategy01_events.csv", index=False, float_format="%.4f")
-    (RESULTS_DIR / "strategy01_report.txt").write_text(report_text + "\n")
+    trades.to_csv(RESULTS_DIR / "cvd_trades.csv", index=False, float_format="%.4f")
+    events.to_csv(RESULTS_DIR / "cvd_events.csv", index=False, float_format="%.4f")
+    (RESULTS_DIR / "cvd_report.txt").write_text(report_text + "\n")
     for name, fig in figures.items():
         fig.savefig(RESULTS_DIR / name, dpi=150)
 

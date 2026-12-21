@@ -5,7 +5,7 @@ hierher kommt nur, was man später wiederfinden will.
 
 Regeln:
 - Ein Eintrag pro WICHTIGEM Lauf, von Hand. Neuester Eintrag oben.
-- Zahlen aus `results/strategy01_report.txt` übernehmen (nicht nachrechnen, nicht runden
+- Zahlen aus `results/cvd_report.txt` (bis 2026-11-21: `strategy01_report.txt`) übernehmen (nicht nachrechnen, nicht runden
   „nach Gefühl“). Konfiguration immer mit angeben — eine Zahl ohne Konfiguration ist wertlos.
 - Trennen: **gemessen** (Zahlen) / **Erkenntnis** (was die Zahlen bedeuten) / **offene Fragen**.
 - Ideen sind keine Entscheidungen: jede Parameter-Änderung, die AUF DIESEN Daten gefunden
@@ -14,7 +14,7 @@ Regeln:
 Vorlage:
 ```
 ## JJJJ-MM-TT — Titel
-Code-Stand: …  |  Daten: …  |  Kosten: Settings(…)  |  Strategie: Strategy01(…)
+Code-Stand: …  |  Daten: …  |  Kosten: Settings(…)  |  Strategie: CVD(…)
 Gemessen: …
 Erkenntnis: …
 Offene Fragen: …
